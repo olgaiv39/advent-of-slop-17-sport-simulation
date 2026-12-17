@@ -1,32 +1,44 @@
-# My Advent of AI Slop entry
+# The Grandmaster’s Table
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+*The Physics of Time Pressure* is a playable chess table and experimental laboratory for [Advent of AI Slop, Day 17](https://advent-of-slop.quesma.com/day/17/). [Open the live application](https://olgaiv39.github.io/advent-of-slop-17-sport-simulation/).
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+## At the table
 
-## Publishing
+- **Play.** Select or drag a piece, or enter SAN or coordinate notation in Position & notation. Match settings configure local play, an opponent or a demonstration using Stockfish, Fischer time controls, the manual clock, board materials and graphics quality. A manual placement takes effect on the board immediately, and pressing the active side starts the opponent’s clock. Space also presses the clock while focus is outside a control. The board supports a keyboard square grid, four camera angles, flipping and a 2D view.
+- **Last 10 Seconds.** Start one of 15 endgame positions on a short clock and convert against Stockfish. Best remaining times are stored locally. Move telemetry and tape replay are available after an attempt.
+- **Physics Lab.** Eleven deterministic trial configurations run in Rapier at 240 Hz. Run, pause, step, compare, and export a trace. Use the ring, path and velocity markers to inspect displacement. The reference trace freezes the currently recorded sample.
+- **Simulation.** Compare rating gaps, increment, hand and clock side, speed and recovery, move classes, or a supplied PGN. Export a report PNG, chart PNG, CSV or full JSON configuration. The engine demonstration plays complete legal moves on a single shared Stockfish worker.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+## Models and references
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+- [FIDE Laws of Chess](https://handbook.fide.com/chapter/e012023) and [FIDE equipment specifications](https://handbook.fide.com/chapter/ChessEquipmentWithoutElectronicComponenets032026). Tournament dimensions inform the artwork and physics. The illustrative mass, friction and restitution ranges are experimental inputs.
+- [MacKenzie’s review of Fitts’ Law](https://www.yorku.ca/mack/hci1992.html) and [Flash & Hogan’s minimum-jerk model](https://doi.org/10.1523/JNEUROSCI.05-07-01688.1985). Physical execution uses (a+b\log_2(1+D/W)) for individual reaches, lifts to a configurable clearance, and accounts for additional handling. Coefficients and clock-reaching assumptions are editable and have not been calibrated to player measurements.
+- [FIDE rating regulations](https://handbook.fide.com/chapter/B022024) and [Van Harreveld et al., chess under time pressure](https://ejwagenmakers.com/2007/HarreveldEtAl2007.pdf). The surrogate uses separately sampled move schedules and rating outcomes, with flags replacing rating outcomes when clocks expire first. Expected score includes draws. Seeds and common random numbers reproduce paired comparisons. Wilson intervals describe proportions and normal intervals describe mean score and paired differences conditional on the specified model.
+- [Rapier](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/) integrates SI-unit compounds, Coulomb contact and continuous collision detection. The held piece follows an imposed trajectory and becomes dynamic on release. The energy residual includes friction, impacts, damping and solver error. The angular energy plot uses a mean principal inertia.
+- Challenge positions are original study exercises verified by Stockfish. The sample PGN is an illustrative sequence. The Monte Carlo move mix and match length are synthetic. Online game timestamps are not used as over-the-board measurements.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+## Architecture and licenses
 
-## More
+Local Three.js 0.180.0 (MIT) renders original procedural Staunton-inspired geometry, wood textures and tournament lighting. Rapier 0.19.3 (Apache-2.0) is lazy-loaded for physics. chess.js 1.4.0 (BSD-2-Clause) handles legality. A dedicated Web Worker lazily serves locally hosted Stockfish 17.1 NNUE Lite single-threaded WebAssembly. `scripts/engine.mjs` copies the pinned upstream binary and GPL notices at build time. [Complete browser-engine source and build scripts](https://github.com/nmrugg/stockfish.js/tree/v17.1.0) · [Engine provenance](public/engine/PROVENANCE.md).
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+The statistical worker can be terminated and recreated without affecting the active board. The chess clock uses elapsed monotonic time and the game state is separate from physics. On return from a saved session, clocks resume on explicit input. Board artwork, symbols, physical models, procedural audio and presentation were authored for this project.
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+### Known scope
+
+The standard dead-material cases and most ordinary timeout scenarios are handled. Arbitrary dead positions, conditional claims, tournament penalties and arbiter decisions are outside the training rules. The visual knight, centre of mass, friction, clearance and motor trajectories are approximations. The movement marker does not simulate human anatomy. Practice supports pauses. Device sleeping behaviour depends on the system’s monotonic clock. The browser’s interaction timings and simulated times are separate datasets.
+
+## Development and validation
+
+Use the repository’s Node and pnpm versions.
 
 ```sh
-pnpm install
-pnpm dev      # http://localhost:5173/
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm test
 pnpm build
+pnpm preview
 ```
+
+The numerical tests cover legal moves, flags and increments, FEN/PGN, free fall, friction, controlled collisions, angular motion, toppling and fixed-step reproducibility. The statistical tests check probability bounds, symmetry, paired seeds and time accounting. `qa/day17.cjs` runs the browser tests with Playwright, validates Stockfish against the challenge positions, and captures the preview from the built site. GitHub Pages serves the normal Vite build at the repository subpath.
+
+Codex implemented the project with an OpenAI GPT-6 family coding model. The exact model variant and token-usage measurement were unavailable.
