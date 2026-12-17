@@ -111,7 +111,7 @@ test('special-move bodies follow the legal colour and capture squares',async()=>
     from:'e5',to:'d6',action:'en passant'}, {...physicsDefault,speed:0,error:0},motorDefault);
   for(const trial of [castle,ep])while(!trial.done)trial.advance();
   const rook=castle.poses().find(p=>p.key==='h8')!;
-  assert.ok(Math.abs(rook.position[0]-.0825)<.004);
+  assert.ok(Math.abs(rook.position[0]-.0825)<.004, JSON.stringify(rook.position));
   assert.ok(!ep.poses().some(p=>p.key==='d5'));
   castle.free();ep.free();
 });

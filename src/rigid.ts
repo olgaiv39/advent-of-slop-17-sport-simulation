@@ -148,13 +148,16 @@ export class RigidTrial {
       const to=squarePoint(this.rookMove.to,this.motor.square);
       const phase=(time-start-this.motionTime)/Math.max(.24,this.model.handling);
       if(phase>0&&phase<1){
-        const position=lerp(from,to,minimumJerk(phase));
-        position[1]=.095*Math.sin(Math.PI*phase);
+        const horizontal=Math.max(0,Math.min(1,(phase-.25)/.50));
+        const vertical=Math.max(0,Math.min(1,phase/.25,(1-phase)/.25));
+        const position=lerp(from,to,minimumJerk(horizontal));
+        position[1]=.003+Math.max(.112,this.lift)*minimumJerk(vertical);
         this.rook.body.setNextKinematicTranslation(vec(position));
       }else if(phase>=1){
-        this.rook.body.setTranslation(vec(to),true);
         this.rook.body.setBodyType(R.RigidBodyType.Dynamic,true);
+        this.rook.body.setTranslation(vec([to[0],.003,to[2]]),true);
         this.rook.body.setLinvel({x:0,y:0,z:0},true);
+        this.rook.body.setAngvel({x:0,y:0,z:0},true);
         this.rook=undefined;
       }
     }
