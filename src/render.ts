@@ -243,6 +243,7 @@ export class SceneBoard {
     canvas.addEventListener('pointermove',e=>{
       const g=this.gesture;
       const p=point(e), square=p?asSquare(p):'';
+      canvas.title=square?'Square '+square:'';
       if(g&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>5){
         if(g.orbit){
           this.orbit+=(e.clientX-g.x)*.006;g.x=e.clientX;g.y=e.clientY;this.reframe();

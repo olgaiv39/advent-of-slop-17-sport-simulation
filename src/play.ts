@@ -29,8 +29,10 @@ try{
 const readBest=():Record<string,number>=>{
   try{const a=JSON.parse(localStorage.getItem(bestKey)??'{}');return a&&typeof a==='object'?a:{};}catch{return {};}
 };
-let nextDemo:{a:Profile;b:Profile;speed:number}|null=null;
-export function seedDemo(a:Profile,b:Profile,speed:number){nextDemo={a:{...a},b:{...b},speed};}
+let nextDemo:{a:Profile;b:Profile;speed:number;base:number;increment:number}|null=null;
+export function seedDemo(a:Profile,b:Profile,speed:number,base:number,increment:number){
+  nextDemo={a:{...a},b:{...b},speed,base,increment};
+}
 const pieceNames:Record<Promotion,string>={q:'Queen',r:'Rook',b:'Bishop',n:'Knight'};
 const tabs=(value:string,options:readonly string[])=>options.map(t=>`<option value="${escape(t)}"${value===t?' selected':''}>${escape(t)}</option>`).join('');
 const colorName=(side:string)=>side==='w'?'White':'Black';
@@ -45,7 +47,9 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
   let active=true, settings={...preferences};
   const demo=challengeMode?null:nextDemo;
   if(!challengeMode)nextDemo=null;
-  if(demo){settings.opponent='demo';settings.demoSpeed=demo.speed;}
+  if(demo){settings.opponent='demo';settings.demoSpeed=demo.speed;settings.base=demo.base;settings.increment=demo.increment;settings.control='Custom';}
+  let virtualTime=0;
+  const matchTime=()=>settings.opponent==='demo'?virtualTime:now();
   let entry=0,duration=10,player:'w'|'b'=settings.color==='b'?'b':'w';
   const base=(fen=startFen)=>{
     const g=new Tournament((challengeMode?duration:settings.base)*1000,(challengeMode?0:settings.increment)*1000,fen,
@@ -69,13 +73,13 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
           game.active=data.awaiting&&game.turns.at(-1)?game.turns.at(-1)!.side:position.turn();
           game.phase=data.awaiting?'clock':'ready';
           if(data.result?.reason&&[null,'w','b'].includes(data.result.winner))
-            game.finish(data.result.winner,String(data.result.reason),now());
+            game.finish(data.result.winner,String(data.result.reason),matchTime());
         }
       }
     }catch{ /* Ignore corrupted or incompatible sessions. */ }
   }
   if(challengeMode)player=game.chess.turn();
-  let selected='',replay=-1,job=0,searching=false,thinkingTimer:number|undefined,promotion:{from:string;to:string}|null=null;
+  let selected='',replay=-1,job=0,searching=false,thinkingTimer:number|undefined,enginePressCost=0,promotion:{from:string;to:string}|null=null;
   let analysis:Evaluation[]=[];
   let physicalTrial:RigidTrial|null=null, physicsFrame=0, motionToken=0;
   let message='Select a piece to begin, or start the clocks.';
@@ -183,7 +187,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     if(challengeMode||demo)return;
     try{
       localStorage.setItem(savedKey,JSON.stringify({preferences:settings,initial:game.initial,pgn:game.chess.pgn(),turns:game.turns,
-        white:game.remaining('w',now()),black:game.remaining('b',now()),result:game.result,awaiting:game.phase==='clock'}));
+        white:game.remaining('w',matchTime()),black:game.remaining('b',matchTime()),result:game.result,awaiting:game.phase==='clock'}));
     }catch{}
   }
   function stats(){
@@ -206,7 +210,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     ],'Ply','Clock (s)');
   }
   function updateClock(){
-    const t=now();
+    const t=matchTime();
     if(game.tick(t)){cancelEngine();promotion=null;if(promo.open)promo.close();setStatus(game.result!.reason);refresh();stash();}
     const w=game.remaining('w',t),b=game.remaining('b',t);
     for(const [side,value,id] of [['w',w,'white-time'],['b',b,'black-time']] as const){
@@ -257,7 +261,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
       const legal=game.chess.moves({square:from as Square,verbose:true}).filter(m=>m.to===to&&m.promotion);
       if(legal.length){promotion={from,to};game.phase='promotion';promo.showModal();return;}
     }
-    const m=game.move({from,to,promotion:p},now());
+    const m=game.move({from,to,promotion:p},matchTime());
     selected='';
     if(!m){setStatus('Illegal placement. Try a highlighted square.');refresh();return;}
     setStatus(colorName(game.chess.turn())+' to move.');
@@ -270,7 +274,10 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     if(byEngine&&game.phase==='clock'){
       clearTimeout(thinkingTimer);
       const estimate=movement({side:m.color,from:m.from,to:m.to,action:actionOf(m)},game.motor);
-      thinkingTimer=window.setTimeout(()=>{if(active&&game.phase==='clock')press();},settings.physical?estimate.clockReach*1000:130);
+      thinkingTimer=window.setTimeout(()=>{if(active&&game.phase==='clock'){
+        if(settings.opponent==='demo')virtualTime+=enginePressCost;
+        press();
+      }},settings.opponent==='demo'?enginePressCost/Math.max(1,settings.demoSpeed):settings.physical?estimate.clockReach*1000:130);
     }else next();
   }
   function pick(square:string){
@@ -278,11 +285,11 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     const target=game.chess.get(square as Square);
     if(selected&&selected!==square&&target?.color!==game.chess.turn()){commit(selected,square);return;}
     if(selected===square){selected='';game.cancel();showBoard();return;}
-    if(target?.color===game.chess.turn()&&game.select(now())){selected=square;showBoard();updateClock();}
+    if(target?.color===game.chess.turn()&&game.select(matchTime())){selected=square;showBoard();updateClock();}
   }
   function lift(from:string){
     if(!canPlay()||game.chess.get(from as Square)?.color!==game.chess.turn())return false;
-    if(from!==selected){if(!game.select(now()))return false;selected=from;}
+    if(from!==selected){if(!game.select(matchTime()))return false;selected=from;}
     game.lift();return true;
   }
   function drag(from:string,to:string){
@@ -290,7 +297,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     commit(from,to);
   }
   function press(){
-    if(game.press(now())){sound('clock');setStatus(colorName(game.chess.turn())+' to move.');refresh();stash();next();}
+    if(game.press(matchTime())){sound('clock');setStatus(colorName(game.chess.turn())+' to move.');refresh();stash();next();}
   }
   function cancelEngine(){
     job++;clearTimeout(thinkingTimer);searching=false;engine.cancel();
@@ -310,11 +317,18 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
       if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)){searching=false;setStatus('The engine has no legal reply.');return;}
       const legal=game.chess.moves({square:uci.slice(0,2) as Square,verbose:true}).find(m=>m.to===uci.slice(2,4)&&(m.promotion??'')===uci.slice(4));
       if(!legal){searching=false;setStatus('Stockfish returned an invalid reply. Reset or analyse the position.');return;}
-      const goal=movement({side,from:legal.from,to:legal.to,action:actionOf(legal)},{...game.motor,hand:profile.hand,speed:profile.speed}).total;
-      const delay=settings.opponent==='demo'?(profile.reaction+profile.think*.36+goal)*1000/speed:95;
+      const execution=movement({side,from:legal.from,to:legal.to,action:actionOf(legal)},{...game.motor,hand:profile.hand,speed:profile.speed});
+      const decision=(profile.reaction+profile.think*.36)*1000;
+      const delay=settings.opponent==='demo'?(decision+execution.total*1000)/speed:95;
       thinkingTimer=window.setTimeout(()=>{
         if(token!==job||!active||game.chess.fen()!==fen)return;
         searching=false;
+        if(settings.opponent==='demo'){
+          virtualTime+=decision;
+          game.select(virtualTime);
+          enginePressCost=game.manual?(execution.clockReach+execution.press)*1000:0;
+          virtualTime+=execution.total*1000-enginePressCost;
+        }
         commit(legal.from,legal.to,legal.promotion as Promotion|undefined,true);
       },delay);
     }).catch(error=>{
@@ -322,7 +336,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     });
   }
   function reset(){
-    cancelEngine();if(promo.open)promo.close();promotion=null;selected='';replay=-1;analysis=[];bestRecorded=false;
+    cancelEngine();if(promo.open)promo.close();promotion=null;selected='';replay=-1;analysis=[];bestRecorded=false;virtualTime=0;
     const out=root.querySelector<HTMLElement>('#analysis')!;out.hidden=true;
     game=base(challengeMode?challenges[entry]!.fen:undefined);
     player=challengeMode?game.chess.turn():settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
@@ -387,21 +401,21 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
   root.addEventListener('click',click);
   function click(event:MouseEvent){
     const b=(event.target as Element).closest<HTMLButtonElement>('button');if(!b)return;
-    if(b.hasAttribute('data-start')){game.start(now());setStatus(colorName(game.chess.turn())+' to move.');refresh();next();}
+    if(b.hasAttribute('data-start')){game.start(matchTime());setStatus(colorName(game.chess.turn())+' to move.');refresh();next();}
     else if(b.dataset.clock===game.active)press();
     else if(b.hasAttribute('data-reset'))reset();
     else if(b.hasAttribute('data-retry')){
       const custom=root.querySelector<HTMLInputElement>('#custom-duration')!;
       duration=Number(root.querySelector<HTMLSelectElement>('#challenge-duration')!.value)||Math.max(1,Math.min(300,Number(custom.value)||10));
-      reset();game.start(now());refresh();next();
+      reset();game.start(matchTime());refresh();next();
     }else if(b.hasAttribute('data-pause')){
-      if(game.resumedAt===null)game.start(now());
-      else{game.pause(now());cancelEngine();}
+      if(game.resumedAt===null)game.start(matchTime());
+      else{game.pause(matchTime());cancelEngine();}
       refresh();stash();next();
     }else if(b.hasAttribute('data-resign')&&!game.result){
-      cancelEngine();const side=settings.opponent==='cpu'?player:game.active;game.finish(side==='w'?'b':'w','Resignation',now());refresh();stash();
+      cancelEngine();const side=settings.opponent==='cpu'?player:game.active;game.finish(side==='w'?'b':'w','Resignation',matchTime());refresh();stash();
     }else if(b.hasAttribute('data-claim')&&game.claimable()){
-      cancelEngine();game.finish(null,'Draw claimed',now());refresh();stash();
+      cancelEngine();game.finish(null,'Draw claimed',matchTime());refresh();stash();
     }else if(b.dataset.promote&&promotion){
       const target=promotion;promotion=null;promo.close();commit(target.from,target.to,b.dataset.promote as Promotion);
     }else if(b.dataset.replay||b.dataset.ply){
@@ -477,11 +491,11 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
   const clockTimer=window.setInterval(()=>{
     if(!active)return;
     updateClock();
-    if(game.resumedAt!==null&&game.remaining(game.active,now())<=3000){if(!warned)sound('warning');warned=true;}else warned=false;
+    if(game.resumedAt!==null&&game.remaining(game.active,matchTime())<=3000){if(!warned)sound('warning');warned=true;}else warned=false;
   },60);
   board.orient(player);refresh();
   return ()=>{
-    active=false;clearInterval(clockTimer);cancelEngine();stopMotion();game.pause(now());stash();board.dispose();
+    active=false;clearInterval(clockTimer);cancelEngine();stopMotion();game.pause(matchTime());stash();board.dispose();
     document.removeEventListener('keydown',keyboard);window.removeEventListener('pagehide',pagehide);root.removeEventListener('click',click);
   };
 }

@@ -222,6 +222,7 @@ async function main(){
     for(const [w,h] of sizes){
       const {page,context}=await session(browser,w,h);
       await page.locator('.board-stage.has-webgl canvas').waitFor({timeout:18000});
+      const canvasReady=await page.evaluate(()=>Math.round(performance.now()));
       await delay(240);await fit(page);
       assert.equal(await page.locator('advent-badge').getAttribute('day'),'17');
       if(w===1440){
@@ -232,7 +233,7 @@ async function main(){
         }));
         const cdp=await context.newCDPSession(page);
         const heap=await cdp.send('Runtime.getHeapUsage');
-        console.log('Desktop resource observation:',JSON.stringify({...measurement,usedJsHeapBytes:heap.usedSize}));
+        console.log('Desktop resource observation:',JSON.stringify({...measurement,firstCanvasReadyMs:canvasReady,usedJsHeapBytes:heap.usedSize}));
         await cdp.detach();
         await page.locator('advent-badge').getByRole('button',{name:'Share'}).click();
         await page.locator('advent-badge').getByRole('link',{name:'LinkedIn'}).waitFor();
@@ -263,8 +264,20 @@ async function main(){
         await delay(350);
         const box=await page.locator('.board-canvas').boundingBox();
         const scale=box.height/(2*15.55*Math.tan(Math.PI/10));
-        await page.mouse.click(box.x+box.width/2+.5*scale,box.y+box.height/2+2.5*scale);
-        await page.mouse.click(box.x+box.width/2+.5*scale,box.y+box.height/2+.5*scale);
+        async function raycast(name,worldX,worldZ){
+          const canvas=page.locator('.board-canvas');
+          const startX=box.x+box.width/2+worldX*scale, startY=box.y+box.height/2+worldZ*scale;
+          const offsets=[0,-8,8,-17,17,-29,29,-45,45];
+          for(const y of offsets)for(const x of offsets){
+            await page.mouse.move(startX+x,startY+y);
+            const title=await canvas.getAttribute('title');
+            if(title==='Square '+name){await page.mouse.click(startX+x,startY+y);return;}
+          }
+          assert.fail('No visible WebGL hit target for '+name);
+        }
+        await raycast('e2',.5,2.5);
+        assert.ok(await page.locator('[data-square=e2].selected').count());
+        await raycast('e4',.5,.5);
         console.log('Overhead WebGL raycasting matched e2 and e4.');
       } else await play(page,'e2','e4');
       assert.match(await page.locator('#ply-count').innerText(),/1 plies/i);

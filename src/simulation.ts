@@ -122,7 +122,7 @@ export function mountSimulation(root:HTMLElement, goPlay:()=>void){
   });
   root.querySelector('#demo-launch')!.addEventListener('click',()=>{
     const c=input();
-    seedDemo(c.a,c.b,Number(root.querySelector<HTMLSelectElement>('#demo-speed')!.value));goPlay();
+    seedDemo(c.a,c.b,Number(root.querySelector<HTMLSelectElement>('#demo-speed')!.value),c.base,c.increment);goPlay();
   });
   cancel.addEventListener('click',()=>stop());
   form.addEventListener('submit',event=>{
@@ -222,8 +222,12 @@ export function mountSimulation(root:HTMLElement, goPlay:()=>void){
       };
       rows=[['Action','Mean (s)','10th percentile (s)','90th percentile (s)','Sample count']];
       series=kinds.map(action=>{
-        const group=picks.filter(m=>m.action===action);
-        const sample=action==='clock'?picks.map(m=>({...m,action})):group.length?group:[{...picks[0]!,action}];
+        const examples=actionSamples.find(m=>m.action===action)?.pairs;
+        const sample=action==='clock'?picks.map(m=>({...m,action})):picks.map((m,i)=>{
+          const pair=examples![i%examples!.length]!;
+          const mirror=(s:string)=>s[0]+String(9-Number(s[1]));
+          return {side:m.side, action,from:m.side==='w'?pair[0]:mirror(pair[0]),to:m.side==='w'?pair[1]:mirror(pair[1])};
+        });
         const values=sample.map(m=>movement(m,{...c.motor,hand:c.a.hand,speed:c.a.speed*Math.exp(.13*gaussian(random))}).total).sort((a,b)=>a-b);
         rows.push([action,f(values.reduce((a,b)=>a+b,0)/values.length,3),f(values[Math.floor(values.length*.1)]!,3),
           f(values[Math.floor(values.length*.9)]!,3),values.length]);
