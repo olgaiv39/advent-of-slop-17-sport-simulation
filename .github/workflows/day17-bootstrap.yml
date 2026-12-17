@@ -1,0 +1,28 @@
+name: Prepare the chess laboratory lockfile
+on:
+  push:
+    branches: [day17-validation]
+    paths: [.github/workflows/day17-bootstrap.yml]
+permissions:
+  contents: write
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+      - name: Locate engine and commit the resolved dependencies
+        run: |
+          node scripts/engine.mjs
+          ls -l public/engine
+          node -p "require('stockfish/package.json').version"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pnpm-lock.yaml
+          git commit -m 'Lock the numerical and rendering dependencies'
+          git push origin HEAD:day17-validation
