@@ -58,7 +58,7 @@ export class RigidTrial {
     this.previous=this.from;
     this.model=movement(scenario,{...motor,clearance:parameters.height});
     this.lift=scenario.id==='impact'?.009:parameters.height+(scenario.action==='knight'?.012:0);
-    this.route=[this.model.points[0]!,this.from,[this.from[0],this.lift,this.from[2]],[this.target[0],this.lift,this.target[2]],this.target,this.model.points[5]!];
+    this.route=scenario.action==='clock'?[this.model.points[4]!,this.model.points[5]!]:[this.model.points[0]!,this.from,[this.from[0],this.lift,this.from[2]],[this.target[0],this.lift,this.target[2]],this.target,this.model.points[5]!];
     this.motionTime=Math.max(.24,this.model.pickup+this.model.transport+this.model.placement);
     this.endTime=this.model.reach+this.motionTime+this.model.handling+this.model.clockReach+1.25;
     const board=new Chess(scenario.fen);

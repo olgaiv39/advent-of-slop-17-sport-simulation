@@ -172,6 +172,7 @@ export class SceneBoard {
   private view:View='cinematic';
   private zoom=1;
   private orbit=0;
+  private orbitEnabled=false;
   private target=new T.Vector3(2.85,10.5,12.55);
   private selected='';
   private legal:string[]=[];
@@ -236,7 +237,7 @@ export class SceneBoard {
     canvas.addEventListener('pointerdown',e=>{
       if(e.button!==0&&e.button!==2)return;
       const p=point(e), square=p?asSquare(p):'';
-      this.gesture={x:e.clientX,y:e.clientY,square,orbit:e.button===2||e.altKey,dragged:false};
+      this.gesture={x:e.clientX,y:e.clientY,square,orbit:e.button===2||e.altKey||this.orbitEnabled,dragged:false};
       canvas.setPointerCapture(e.pointerId);
     },{signal});
     canvas.addEventListener('pointermove',e=>{
@@ -373,6 +374,7 @@ export class SceneBoard {
     }
     this.reframe();
   }
+  allowOrbit(enabled:boolean){this.orbitEnabled=enabled;}
   scale(delta:number){this.zoom=T.MathUtils.clamp(this.zoom+delta,.78,1.55);this.reframe();}
   reset(){this.zoom=1;this.orbit=0;this.reframe();}
   private reframe(){

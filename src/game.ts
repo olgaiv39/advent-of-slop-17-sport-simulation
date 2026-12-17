@@ -10,6 +10,20 @@ export interface Turn {
   white:number; black:number;
 }
 export interface Result {winner:Color|null; reason:string}
+// Some browsers pause the high-resolution clock during device sleep.
+export class MonotonicClock {
+  private priorSteady:number|null=null;
+  private priorWall:number|null=null;
+  private offset=0;
+  sample(steady:number,wall:number){
+    if(this.priorSteady!==null&&this.priorWall!==null){
+      const difference=(wall-this.priorWall)-(steady-this.priorSteady);
+      if(difference>2000)this.offset+=difference;
+    }
+    this.priorSteady=steady;this.priorWall=wall;
+    return steady+this.offset;
+  }
+}
 export class Tournament {
   chess:Chess; initial:string; clock:Record<Color,number>; active:Color;
   phase:Phase='ready'; startedAt=0; selectedAt:number|null=null; resumedAt:number|null=null;
@@ -40,7 +54,8 @@ export class Tournament {
   tick(now:number) {
     if(!this.result&&this.resumedAt!==null&&this.remaining(this.active,now)<=0){
       const other=this.active==='w'?'b':'w';
-      this.finish(canPossiblyMate(this.chess,other)?other:null,canPossiblyMate(this.chess,other)?'Time expired':'Time expired · no possible mate',now);
+      const mate=canPossiblyMate(this.chess,other);
+      this.finish(mate?other:null,mate?'Time expired':'Time expired · no possible mate',now);
       return true;
     }
     return false;

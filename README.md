@@ -25,7 +25,7 @@ The statistical worker can be terminated and recreated without affecting the act
 
 ### Known scope
 
-The standard dead-material cases and most ordinary timeout scenarios are handled. Arbitrary dead positions, conditional claims, tournament penalties and arbiter decisions are outside the training rules. The visual knight, centre of mass, friction, clearance and motor trajectories are approximations. The movement marker does not simulate human anatomy. Practice supports pauses. Device sleeping behaviour depends on the system’s monotonic clock. The browser’s interaction timings and simulated times are separate datasets.
+The standard dead-material cases and most ordinary timeout scenarios are handled. Arbitrary dead positions, conditional claims, tournament penalties and arbiter decisions are outside the training rules. The visual knight, centre of mass, friction, clearance and motor trajectories are approximations. The movement marker does not simulate human anatomy. Practice supports pauses. The clock recovers large suspension gaps by comparing the monotonic and wall clocks. Large forward wall-clock corrections are indistinguishable from sleep. The browser’s interaction timings and simulated times are separate datasets.
 
 ## Development and validation
 

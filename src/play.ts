@@ -1,7 +1,7 @@
 import { Chess, type Square, type Move } from 'chess.js';
 import type { RigidTrial } from './rigid';
 import { tableMarkup, BoardUI } from './board-ui';
-import { Tournament, startFen, formatClock, type Promotion, type Turn } from './game';
+import { Tournament, MonotonicClock, startFen, formatClock, type Promotion, type Turn } from './game';
 import { challenges } from './challenges';
 import { Stockfish, type Evaluation } from './engine';
 import { motorDefault, actionOf, movement, type Hand } from './motor';
@@ -13,7 +13,8 @@ import type { Quality, Theme } from './render';
 const controls=['1+0','1+1','2+1','3+0','3+2','5+0','5+3','10+0','10+5','15+10','Custom'];
 const savedKey='grandmasters-table-save-v1';
 const bestKey='grandmasters-table-best-v1';
-const now=()=>performance.now();
+const timeline=new MonotonicClock();
+const now=()=>timeline.sample(performance.now(),Date.now());
 type Opponent='local'|'cpu'|'demo';
 const defaults={opponent:'local' as Opponent,color:'w' as 'w'|'b'|'random',control:'3+2',base:180,increment:2,
   skill:13,manual:false,physical:false,hand:'right' as Hand,side:'right' as Hand,theme:'walnut' as Theme,quality:'balanced' as Quality,demoSpeed:2};
@@ -49,7 +50,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
   const base=(fen=startFen)=>{
     const g=new Tournament((challengeMode?duration:settings.base)*1000,(challengeMode?0:settings.increment)*1000,fen,
       {...motorDefault,hand:settings.hand,clock:settings.side});
-    g.manual=settings.manual||settings.physical;
+    g.manual=settings.manual;
     return g;
   };
   if(challengeMode)settings.opponent='cpu';
@@ -100,7 +101,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
         <section class="match-record">
           <div class="section-label"><span>Scoresheet</span><span id="ply-count">0 plies</span></div>
           <ol class="move-list" aria-label="Move history"></ol>
-          <div class="record-actions"><button data-replay="-2" aria-label="First position">⏮</button><button data-replay="-1" aria-label="Previous position">‹</button><button data-replay="1" aria-label="Next position">›</button><button data-replay="2" aria-label="Live position">⏭</button><button data-analyze>Analyse</button></div>
+          <div class="record-actions"><button data-replay="-2" aria-label="First position">⏮</button><button data-replay="-1" aria-label="Previous position">‹</button><button data-replay="1" aria-label="Next position">›</button><button data-replay="2" aria-label="Live position">⏭</button><button data-analyze>Analyse</button>${challengeMode?'<button data-review>Review attempt</button>':''}</div>
           <div id="analysis" class="analysis" hidden></div>
         </section>
         <details class="side-section settings-panel"><summary>Match settings</summary>
@@ -348,6 +349,41 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     }catch(error){if(active&&token===job)analysisHost.textContent=String(error);}
     finally{if(token===job){searching=false;next();}}
   }
+  async function reviewAttempt(){
+    const moves=game.chess.history({verbose:true});
+    const userMoves=moves.map((move,index)=>({move,index})).filter(({move})=>move.color===player);
+    const host=root.querySelector<HTMLElement>('#analysis')!;
+    host.hidden=false;
+    if(!game.result||!userMoves.length||searching){host.textContent='Finish an attempt before reviewing the moves.';return;}
+    const token=++job;searching=true;
+    const rows:string[]=[];
+    const centipawns=(value:string)=>{
+      if(value.startsWith('M'))return Math.sign(Number(value.slice(1)))*10000;
+      return Number(value)*100;
+    };
+    try{
+      for(const {move,index} of userMoves){
+        if(!active||token!==job)return;
+        host.innerHTML='<h3>Attempt review</h3><p>Evaluating '+(rows.length+1)+' of '+userMoves.length+' player moves…</p><ol>'+rows.join('')+'</ol>';
+        const before=await engine.search(move.before,45000,20);
+        const after=new Chess(move.after);
+        const reply=after.isGameOver()?null:await engine.search(move.after,45000,20);
+        if(!active||token!==job)return;
+        const best=before.lines[0]?.score;
+        const subsequent=after.isCheckmate()?10000:reply?.lines[0]?-centipawns(reply.lines[0].score):0;
+        const missed=best!==undefined&&centipawns(best)>160&&subsequent<85;
+        const bestMove=before.move;
+        let san=bestMove;
+        if(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(bestMove)){
+          try{san=new Chess(move.before).move({from:bestMove.slice(0,2),to:bestMove.slice(2,4),promotion:bestMove.slice(4)||undefined}).san;}catch{}
+        }
+        const t=game.turns[index];
+        rows.push(`<li><b>${escape(move.san)}</b> ${t?num((t.decisionMs+t.inputMs+t.clockMs)/1000)+' s · ':''}engine ${escape(san)}${missed?' · winning edge missed':''}</li>`);
+      }
+      host.innerHTML='<h3>Attempt review</h3><p>Finite-budget engine evaluations flag major losses of winning advantage.</p><ol>'+rows.join('')+'</ol>';
+    }catch(error){if(active&&token===job)host.textContent=String(error);}
+    finally{if(token===job)searching=false;}
+  }
   root.addEventListener('click',click);
   function click(event:MouseEvent){
     const b=(event.target as Element).closest<HTMLButtonElement>('button');if(!b)return;
@@ -374,6 +410,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
       replay=b.dataset.ply?Number(b.dataset.ply):b.dataset.replay==='-2'?0:b.dataset.replay==='2'?-1:Math.max(0,Math.min(n,current+Number(b.dataset.replay)));
       if(replay===n)replay=-1;refresh();next();
     }else if(b.hasAttribute('data-analyze'))void analyse();
+    else if(b.hasAttribute('data-review'))void reviewAttempt();
     else if(b.dataset.export==='fen'){
       field.value=displayPos().fen();downloadText(field.value,'grandmasters-table.fen');
     }else if(b.dataset.export==='pgn'){

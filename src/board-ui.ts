@@ -17,7 +17,7 @@ export const tableMarkup=`<section class="table-panel" aria-label="Chess table">
   <div class="table-label"><span><i></i> Tournament table</span><span class="render-mode">Preparing perspective</span></div>
   <div class="board-stage"><div class="board-grid" role="group" aria-label="Accessible chess squares"></div></div>
   <div class="board-tools"><label>View <select data-camera aria-label="Camera view"><option value="cinematic">Cinematic</option><option value="player">Player</option><option value="opponent">Opponent</option><option value="overhead">Overhead</option></select></label>
-  <button type="button" data-flip>Flip</button><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+  <button type="button" data-orbit aria-pressed="false">Orbit</button><button type="button" data-flip>Flip</button><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button>
   <button type="button" data-camera-reset>Reset view</button><button type="button" data-flat aria-pressed="false">2D board</button></div>
   </section>`;
 export class BoardUI {
@@ -34,6 +34,7 @@ export class BoardUI {
   private theme:Theme='walnut';
   private orientation:'w'|'b'='w';
   private flat=false;
+  private orbit=false;
   private disposed=false;
   private trial:RigidTrial|null=null;
   private overlays=true;
@@ -62,6 +63,7 @@ export class BoardUI {
       pressed='';
     });
     root.querySelector('[data-camera]')!.addEventListener('change',e=>{this.view=(e.target as HTMLSelectElement).value as View;this.configure();});
+    root.querySelector('[data-orbit]')!.addEventListener('click',()=>{this.orbit=!this.orbit;this.configure();});
     root.querySelector('[data-flip]')!.addEventListener('click',()=>this.orient(this.orientation==='w'?'b':'w'));
     root.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach(btn=>btn.addEventListener('click',()=>this.scene?.scale(Number(btn.dataset.zoom)*.13)));
     root.querySelector('[data-camera-reset]')!.addEventListener('click',()=>this.scene?.reset());
@@ -95,6 +97,10 @@ export class BoardUI {
     toggle.setAttribute('aria-pressed',String(this.flat));
     toggle.textContent=this.flat?'3D board':'2D board';
     toggle.disabled=this.flat&&!this.scene;
+    const orbit=this.root.querySelector<HTMLButtonElement>('[data-orbit]')!;
+    orbit.disabled=!this.scene||this.flat;
+    orbit.setAttribute('aria-pressed',String(this.orbit&&!orbit.disabled));
+    this.scene?.allowOrbit(this.orbit&&!orbit.disabled);
     this.scene?.settings(this.view,this.theme,this.quality,this.orientation);
     this.drawGrid();
   }

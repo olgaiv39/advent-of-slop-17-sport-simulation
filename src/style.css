@@ -82,6 +82,7 @@ h3{font-size:clamp(1.25rem,2.4vw,1.9rem)}
 .board-stage.has-webgl .board-grid{opacity:0;pointer-events:none;z-index:4}
 .board-stage.has-webgl .board-grid:focus-within{opacity:1}
 .board-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.42rem;padding:.55rem .65rem;background:#192a21;border-top:1px solid var(--edge)}
+.board-tools button[aria-pressed=true]{color:#f4d294;border-color:#cba778}
 .board-tools button{min-height:2rem;padding:.31rem .52rem;font-size:.76rem}
 .board-tools label,.section-label label,.command-row label{flex-direction:row;align-items:center;gap:.4rem;white-space:nowrap}
 .board-tools select,.section-label select{padding:.25rem .4rem;font-size:.76rem}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { Tournament, canPossiblyMate, formatClock } from '../src/game';
+import { Tournament, MonotonicClock, canPossiblyMate, formatClock } from '../src/game';
 import { challenges } from '../src/challenges';
 import { scenarios } from '../src/scenarios';
 
@@ -69,4 +69,12 @@ test('lab presets and all challenge FENs represent playable positions',()=>{
     const chess=new Chess(s.fen);
     assert.ok(chess.move({from:s.from,to:s.to,...(s.action==='promotion'?{promotion:'q'}:{})}),s.name);
   }
+});
+
+test('monotonic accounting recovers a sleep gap and ignores backward wall time',()=>{
+  const clock=new MonotonicClock();
+  assert.equal(clock.sample(200,10000),200);
+  assert.equal(clock.sample(250,10050),250);
+  assert.equal(clock.sample(300,40050),30250);
+  assert.equal(clock.sample(350,39000),30300);
 });

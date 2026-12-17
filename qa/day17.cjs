@@ -51,11 +51,11 @@ async function manualAndFiles(page) {
   await play(page,'e2','e4');
   await page.getByText('White has moved.',{exact:false}).waitFor();
   await play(page,'e7','e5');
-  assert.match(await page.locator('#ply-count').innerText(),/1 plies/);
+  assert.match(await page.locator('#ply-count').innerText(),/1 plies/i);
   await button(page,'Press White clock').click();
   await play(page,'e7','e5');
   await button(page,'Press Black clock').click();
-  assert.match(await page.locator('#ply-count').innerText(),/2 plies/);
+  assert.match(await page.locator('#ply-count').innerText(),/2 plies/i);
   await page.reload();await page.getByText('2 plies',{exact:true}).waitFor();
   await page.locator('summary').filter({hasText:'Position & notation'}).click();
   const fen='7k/P7/8/8/8/8/8/K7 w - - 0 1';
@@ -86,7 +86,7 @@ async function engine(page){
   await play(page,'d2','d4');
   await button(page,'Reset').click();
   await delay(350);
-  assert.match(await page.locator('#ply-count').innerText(),/0 plies/);
+  assert.match(await page.locator('#ply-count').innerText(),/0 plies/i);
   console.log('Stockfish returned a legal reply, completed analysis and discarded the cancelled continuation.');
 }
 async function challenges(page){
@@ -226,10 +226,25 @@ async function main(){
       assert.equal(await page.locator('advent-badge').getAttribute('day'),'17');
       if(w===1440){
         await screenshot(page,'desktop');
+        const measurement=await page.evaluate(()=>({
+          observedAtMs:Math.round(performance.now()),
+          resources:performance.getEntriesByType('resource').map(e=>[new URL(e.name).pathname,e.transferSize]),
+        }));
+        const cdp=await context.newCDPSession(page);
+        const heap=await cdp.send('Runtime.getHeapUsage');
+        console.log('Desktop resource observation:',JSON.stringify({...measurement,usedJsHeapBytes:heap.usedSize}));
+        await cdp.detach();
         await page.locator('advent-badge').getByRole('button',{name:'Share'}).click();
         await page.locator('advent-badge').getByRole('link',{name:'LinkedIn'}).waitFor();
         await page.keyboard.press('Escape');
-        await page.locator('[data-camera]').selectOption('player');await delay(400);await screenshot(page,'player');
+        await page.locator('[data-camera]').selectOption('player');
+        const pace=await page.evaluate(()=>new Promise(resolve=>{
+          const frames=[];let before=performance.now();
+          function frame(now){frames.push(now-before);before=now;if(frames.length<20)requestAnimationFrame(frame);else resolve(frames);}
+          requestAnimationFrame(frame);
+        }));
+        console.log('Software WebGL/UI frame interval (20 rAFs):',Math.round(pace.reduce((a,b)=>a+b)/pace.length),'ms mean');
+        await delay(400);await screenshot(page,'player');
         await page.locator('[data-camera]').selectOption('overhead');await delay(450);await screenshot(page,'overhead');
         await page.locator('[data-camera]').selectOption('cinematic');
       }
@@ -243,8 +258,16 @@ async function main(){
           await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();
           await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:10});await page.mouse.up();
         }
+      } else if(w===1280){
+        await page.locator('[data-camera]').selectOption('overhead');
+        await delay(350);
+        const box=await page.locator('.board-canvas').boundingBox();
+        const scale=box.height/(2*15.55*Math.tan(Math.PI/10));
+        await page.mouse.click(box.x+box.width/2+.5*scale,box.y+box.height/2+2.5*scale);
+        await page.mouse.click(box.x+box.width/2+.5*scale,box.y+box.height/2+.5*scale);
+        console.log('Overhead WebGL raycasting matched e2 and e4.');
       } else await play(page,'e2','e4');
-      assert.match(await page.locator('#ply-count').innerText(),/1 plies/);
+      assert.match(await page.locator('#ply-count').innerText(),/1 plies/i);
       await context.close();
       console.log('Viewport passed',w,h);
     }
