@@ -40,8 +40,10 @@ test('pause, mate without clock press, and flag with bare king',()=>{
   assert.equal(game.remaining('w',5050),650);
   assert.equal(game.move({from:'g6',to:'g7'},5200)?.san,'Qg7#');
   assert.equal(game.phase,'finished');assert.equal(game.result?.winner,'w');
+  assert.match(game.chess.pgn(),/\[Result "1-0"\]/);
   const t=new Tournament(100,0,'7k/8/8/8/8/4K3/8/4R3 w - - 0 1');
   t.start(0);t.tick(101);assert.equal(t.result?.winner,null);
+  assert.match(t.chess.pgn(),/\[Result "1\/2-1\/2"\]/);
   assert.equal(canPossiblyMate(t.chess,'b'),false);
 });
 test('claims, fivefold, 75 moves and FEN/PGN round trips',()=>{
