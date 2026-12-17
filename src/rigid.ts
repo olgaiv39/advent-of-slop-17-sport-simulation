@@ -32,6 +32,7 @@ export class RigidTrial {
   private tracked:Entry;
   private rook:Entry|undefined;
   private victim:Entry|undefined;
+  private rookMove:{from:string;to:string}|undefined;
   private from:Point;
   private target:Point;
   private elapsed=0;
@@ -61,15 +62,19 @@ export class RigidTrial {
     this.route=scenario.action==='clock'?[this.model.points[4]!,this.model.points[5]!]:[this.model.points[0]!,this.from,[this.from[0],this.lift,this.from[2]],[this.target[0],this.lift,this.target[2]],this.target,this.model.points[5]!];
     this.motionTime=Math.max(.24,this.model.pickup+this.model.transport+this.model.placement);
     this.endTime=this.model.reach+this.motionTime+this.model.handling+this.model.clockReach+1.25;
+    const rank=scenario.side==='w'?'1':'8', kingside=scenario.to[0]==='g';
+    if(scenario.action==='castle')this.rookMove={from:(kingside?'h':'a')+rank,to:(kingside?'f':'d')+rank};
+    const captured=scenario.action==='en passant'?scenario.to[0]!+scenario.from[1]:
+      scenario.action==='capture'?scenario.to:null;
     const board=new Chess(scenario.fen);
     const pieces=board.board().flat();
     for(const piece of pieces){
       if(!piece) continue;
       const moving=piece.square===scenario.from&&scenario.action!=='clock';
-      const rook=scenario.action==='castle'&&piece.square===(scenario.to==='g1'?'h1':'a1');
+      const rook=piece.square===this.rookMove?.from;
       const entry=this.create(piece.square,piece.type,piece.color,squarePoint(piece.square,motor.square),moving||rook);
       if(rook) this.rook=entry;
-      if(scenario.action==='capture'&&piece.square===scenario.to) this.victim=entry;
+      if(piece.square===captured) this.victim=entry;
     }
     const tracked=this.entries.find(e=>e.key===scenario.from);
     if(!tracked) throw new Error('Physics scenario has no starting body');
@@ -108,7 +113,7 @@ export class RigidTrial {
     if(this.done)return;
     const p=this.parameters, scenario=this.scenario;
     const time=this.elapsed+this.dt;
-    const start=this.model.reach+(scenario.action==='capture'?this.model.handling:0);
+    const start=this.model.reach+(['capture','en passant'].includes(scenario.action)?this.model.handling:0);
     if(this.victim&&time>=start){
       this.world.removeRigidBody(this.victim.body);
       this.entries=this.entries.filter(e=>e!==this.victim);
@@ -138,10 +143,9 @@ export class RigidTrial {
         this.releaseEnergy=this.energy().total;
       }
     }
-    if(this.rook){
-      const right=scenario.to==='g1';
-      const from=squarePoint(right?'h1':'a1',this.motor.square);
-      const to=squarePoint(right?'f1':'d1',this.motor.square);
+    if(this.rook&&this.rookMove){
+      const from=squarePoint(this.rookMove.from,this.motor.square);
+      const to=squarePoint(this.rookMove.to,this.motor.square);
       const phase=(time-start-this.motionTime)/Math.max(.24,this.model.handling);
       if(phase>0&&phase<1){
         const position=lerp(from,to,minimumJerk(phase));

@@ -25,7 +25,17 @@ try{
     const value=s[k], expected=defaults[k];
     if(typeof value===typeof expected)Object.assign(preferences,{[k]:value});
   }
-}catch{ /* The default game remains available. */ }
+  if(!['local','cpu','demo'].includes(preferences.opponent))preferences.opponent=defaults.opponent;
+  if(!['w','b','random'].includes(preferences.color))preferences.color=defaults.color;
+  if(!controls.includes(preferences.control))preferences.control=defaults.control;
+  if(!['walnut','green'].includes(preferences.theme))preferences.theme=defaults.theme;
+  if(!['low','balanced','high'].includes(preferences.quality))preferences.quality=defaults.quality;
+  if(!['left','right'].includes(preferences.hand))preferences.hand=defaults.hand;
+  if(!['left','right'].includes(preferences.side))preferences.side=defaults.side;
+  preferences.base=Math.max(1,Math.min(7200,Number(preferences.base)||defaults.base));
+  preferences.increment=Math.max(0,Math.min(60,Number(preferences.increment)||0));
+  preferences.skill=Math.max(0,Math.min(20,Number(preferences.skill)||0));
+}catch{ preferences={...defaults}; }
 const readBest=():Record<string,number>=>{
   try{const a=JSON.parse(localStorage.getItem(bestKey)??'{}');return a&&typeof a==='object'?a:{};}catch{return {};}
 };

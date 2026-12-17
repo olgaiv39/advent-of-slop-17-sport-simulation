@@ -100,3 +100,16 @@ test('every configured lab trial remains finite, step schedules are reproducible
     a.free();b.free();
   }
 });
+
+test('special-move bodies follow the legal colour and capture squares',async()=>{
+  await readyPhysics();
+  const castle=new RigidTrial({...scenarios[5]!,fen:'r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1',
+    from:'e8',to:'g8',side:'b'}, {...physicsDefault,speed:0,error:0},motorDefault);
+  const ep=new RigidTrial({...scenarios[4]!,fen:'7k/8/8/3pP3/8/8/8/K7 w - d6 0 1',
+    from:'e5',to:'d6',action:'en passant'}, {...physicsDefault,speed:0,error:0},motorDefault);
+  for(const trial of [castle,ep])while(!trial.done)trial.advance();
+  const rook=castle.poses().find(p=>p.key==='h8')!;
+  assert.ok(Math.abs(rook.position[0]-.0825)<.004);
+  assert.ok(!ep.poses().some(p=>p.key==='d5'));
+  castle.free();ep.free();
+});
