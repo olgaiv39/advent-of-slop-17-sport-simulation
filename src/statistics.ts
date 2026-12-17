@@ -44,6 +44,11 @@ export function wilson(k:number,n:number){
   const span=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)/denominator;
   return [Math.max(0,center-span),Math.min(1,center+span)] as const;
 }
+export function boundedMeanInterval(mean:number,n:number,low:number,high:number):[number,number]{
+  if(n<=0)return [low,high];
+  const half=(high-low)*Math.sqrt(Math.log(40)/(2*n));
+  return [Math.max(low,mean-half),Math.min(high,mean+half)];
+}
 export const actionSamples: {action:Action;weight:number;pairs:[string,string][]}[]=[
   {action:'pawn',weight:.35,pairs:[['e2','e4'],['c4','c5'],['a2','a3'],['h4','h5'],['f3','f4']]},
   {action:'slide',weight:.30,pairs:[['a1','a8'],['c1','h6'],['g2','b7'],['a3','f3'],['e8','e6']]},
@@ -111,10 +116,8 @@ export function aggregate(rows:Match[]):Aggregate{
   const sum:Aggregate={n:rows.length,win:0,draw:0,loss:0,flags:[0,0],score:0,decision:[0,0],execution:[0,0],travel:[0,0],
     errors:[0,0],meanLength:0,interval:[0,1],scoreInterval:[0,1],convergence:[]};
   const n=rows.length||1;
-  let squareSum=0;
   rows.forEach((v,i)=>{
     sum.win+=v.w;sum.draw+=v.d;sum.loss+=v.l;sum.score+=v.score;sum.meanLength+=v.endPly/n;
-    squareSum+=v.score*v.score;
     if(v.flag) sum.flags[v.flag-1]!++;
     for(const slot of [0,1] as const){
       sum.decision[slot]+=v.thinking[slot]/n;sum.execution[slot]+=v.execution[slot]/n;
@@ -123,8 +126,7 @@ export function aggregate(rows:Match[]):Aggregate{
     if(i===rows.length-1||(i+1)%Math.max(1,Math.floor(rows.length/30))===0) sum.convergence.push({n:i+1,score:sum.score/(i+1)});
   });
   sum.interval=wilson(sum.win,n);sum.score/=n;
-  const stderr=Math.sqrt(Math.max(0,squareSum/n-sum.score*sum.score)/Math.max(1,n-1));
-  sum.scoreInterval=[Math.max(0,sum.score-1.96*stderr),Math.min(1,sum.score+1.96*stderr)];
+  sum.scoreInterval=boundedMeanInterval(sum.score,rows.length,0,1);
   return sum;
 }
 export function defaultExperiment():Experiment{

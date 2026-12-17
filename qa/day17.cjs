@@ -33,10 +33,10 @@ async function square(page,name) {
 }
 async function play(page,from,to){await square(page,from);await square(page,to);}
 async function screenshot(page,name){
-  await page.evaluate(()=>document.activeElement?.blur());
+  await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0);});
   await page.mouse.move(1,1);
   await fit(page);
-  await page.screenshot({path:'qa-output/'+name+'.jpg',type:'jpeg',quality:86,animations:'disabled'});
+  await page.screenshot({path:'qa-output/'+name+'.jpg',type:'jpeg',quality:86,animations:'disabled',fullPage:name==='physics'});
 }
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 async function openSettings(page){

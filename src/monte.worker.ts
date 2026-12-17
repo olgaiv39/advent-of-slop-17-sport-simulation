@@ -1,4 +1,4 @@
-import { aggregate, simulate, type Experiment, type Match } from './statistics';
+import { aggregate, boundedMeanInterval, simulate, type Experiment, type Match } from './statistics';
 
 self.addEventListener('message', (message:MessageEvent<Experiment[]>)=>{
   const configs=message.data, results=[];
@@ -16,9 +16,7 @@ self.addEventListener('message', (message:MessageEvent<Experiment[]>)=>{
     if(reference){
       const difference=rows.map((r,i)=>r.score-reference![i]!.score);
       const mean=difference.reduce((a,b)=>a+b,0)/difference.length;
-      const variance=difference.reduce((sum,value)=>sum+(value-mean)**2,0)/Math.max(1,difference.length-1);
-      const delta=1.96*Math.sqrt(variance/difference.length);
-      pairwise.push({mean,interval:[Math.max(-1,mean-delta),Math.min(1,mean+delta)]});
+      pairwise.push({mean,interval:boundedMeanInterval(mean,difference.length,-1,1)});
     } else reference=rows;
     results.push(aggregate(rows));
   }

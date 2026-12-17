@@ -115,7 +115,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
         <section class="match-record">
           <div class="section-label"><span>Scoresheet</span><span id="ply-count">0 plies</span></div>
           <ol class="move-list" aria-label="Move history"></ol>
-          <div class="record-actions"><button data-replay="-2" aria-label="First position">⏮</button><button data-replay="-1" aria-label="Previous position">‹</button><button data-replay="1" aria-label="Next position">›</button><button data-replay="2" aria-label="Live position">⏭</button><button data-analyze>Analyse</button>${challengeMode?'<button data-review>Review attempt</button>':''}</div>
+          <div class="record-actions"><button data-replay="-2" aria-label="First position">«</button><button data-replay="-1" aria-label="Previous position">‹</button><button data-replay="1" aria-label="Next position">›</button><button data-replay="2" aria-label="Live position">»</button><button data-analyze>Analyse</button>${challengeMode?'<button data-review>Review attempt</button>':''}</div>
           <div id="analysis" class="analysis" hidden></div>
         </section>
         <details class="side-section settings-panel"><summary>Match settings</summary>

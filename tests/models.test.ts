@@ -4,7 +4,7 @@ import R from '@dimforge/rapier3d-compat';
 import { physicsDefault, readyPhysics, RigidTrial, stepSize } from '../src/rigid';
 import { scenarios } from '../src/scenarios';
 import { fitts, minimumJerk, motorDefault, movement } from '../src/motor';
-import { aggregate, defaultExperiment, expectedScore, simulate, wdl, wilson } from '../src/statistics';
+import { aggregate, boundedMeanInterval, defaultExperiment, expectedScore, simulate, wdl, wilson } from '../src/statistics';
 
 test('minimum-jerk endpoints, Fitts monotonicity and paired hand/clock reach',()=>{
   assert.equal(minimumJerk(0),0);assert.equal(minimumJerk(1),1);assert.equal(minimumJerk(.5),.5);
@@ -23,6 +23,8 @@ test('WDL normalization, expected score and well-formed confidence intervals',()
   }
   const [lo,hi]=wilson(50,100);assert.ok(lo<.5&&hi>.5);
   assert.ok(wilson(500,1000)[1]<hi);
+  assert.ok(boundedMeanInterval(0,1000,0,1)[1]>0);
+  assert.ok(boundedMeanInterval(.1,1000,-1,1)[0]>.01);
 });
 test('paired reproducibility, zero-overhead baseline and increment accounting',()=>{
   const c=defaultExperiment(), rows=Array.from({length:500},(_,i)=>simulate(c,i));
