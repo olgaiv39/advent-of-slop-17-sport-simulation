@@ -43,7 +43,7 @@ jobs:
             sleep 1
           done
           wc -c public/engine/stockfish.js public/engine/stockfish.wasm
-          timeout 375s node qa/day17.cjs
+          timeout 375s node qa/day17.cjs || { tail -45 /tmp/day17-server.log; exit 1; }
       - name: Record reviewed assets and challenge evidence
         run: |
           mkdir -p qa-output/parts

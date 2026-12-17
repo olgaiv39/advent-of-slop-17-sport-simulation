@@ -97,7 +97,7 @@ export function mountLab(root:HTMLElement){
   function loop(t:number){
     nextFrame=0;
     if(!running||!trial||!active||document.hidden)return;
-    carry+=Math.min(.07,(t-(last||t))/1000)*Number(speed.value);last=t;
+    carry+=Math.min(.26,(t-(last||t))/1000)*Number(speed.value);last=t;
     while(carry>=stepSize&&!trial.done){trial.advance();carry-=stepSize;}
     refresh();
     if(t-latestPlot>180||trial.done){plot();latestPlot=t;}

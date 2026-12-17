@@ -12,7 +12,7 @@ async function session(browser,width,height,flat=false) {
   const context=await browser.newContext({viewport:{width,height},hasTouch:handheld,isMobile:width<500,reducedMotion:'reduce',acceptDownloads:true});
   const page=await context.newPage();page.setDefaultTimeout(13000);
   page.on('pageerror',err=>errors.push(err.message));
-  page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+  page.on('console',message=>{if(message.type()==='error')errors.push((message.location().url||'browser')+' '+message.text());});
   page.on('response',resp=>{if(resp.url().startsWith(url)&&resp.status()>=400)errors.push(resp.url()+' '+resp.status());});
   await page.goto(url+(flat?'?flat=1':''));
   await page.locator('.board-stage .board-grid button').first().waitFor();
@@ -141,6 +141,8 @@ async function certify(page){
     }finally{worker.terminate();}
   },fens);
   await fs.writeFile('qa-output/challenge-verification.json',JSON.stringify(certifications,null,2));
+  assert.equal(certifications[6].evaluation,'mate 2');
+  assert.equal(certifications[7].evaluation,'mate 3');
   for(const item of certifications){
     const [unit,value]=item.evaluation.split(' ');
     console.log('Stockfish challenge:',item.evaluation,item.best,item.fen);
@@ -194,6 +196,11 @@ async function monte(page,live=false) {
   assert.equal(raw.readUInt32BE(20),1024);
   if(!live){
     await blob.saveAs('qa-output/experiment-report.png');
+    const configEvent=page.waitForEvent('download');await button(page,'JSON').click();
+    const config=JSON.parse(await fs.readFile(await(await configEvent).path(),'utf8'));
+    assert.equal(config.config[0].seed,170026);
+    const csvEvent=page.waitForEvent('download');await button(page,'CSV').click();
+    assert.match(await fs.readFile(await(await csvEvent).path(),'utf8'),/Paired CI/);
     for(const id of ['placement','increment','precision','cost','pgn']){
       await page.locator(`[data-experiment="${id}"]`).click();
       await button(page,'Run experiment').click();
