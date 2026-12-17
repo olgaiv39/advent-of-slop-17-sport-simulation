@@ -1,2 +1,2 @@
-a963a95bc997ba22e3592d0dbde7535a6b14d4a2e7d5bcde18bf43203ac421ee  public/preview.png
+c065329d5d91a91462de868f021298373ecf5f1974dcc683185d8c5e6e765c33  public/preview.png
 2a46ab3a2e495dd03d07a0cd2093cd70b2957aef41b3a0296d5f0c55be403350  qa-output/experiment-report.png
