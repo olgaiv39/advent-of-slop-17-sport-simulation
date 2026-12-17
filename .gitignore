@@ -1,3 +1,8 @@
 node_modules/
 dist/
 .DS_Store
+
+# Engine binaries copied from the exact pinned npm release.
+public/engine/*.js
+public/engine/*.wasm
+public/engine/COPYING.txt

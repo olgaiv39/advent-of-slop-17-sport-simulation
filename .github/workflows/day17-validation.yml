@@ -1,0 +1,27 @@
+name: Validate the chess laboratory
+on:
+  push:
+    branches: [day17-validation]
+    paths: [src/**, tests/**, index.html, package.json, pnpm-lock.yaml, scripts/**, .github/workflows/day17-validation.yml, qa/day17.cjs]
+permissions:
+  contents: write
+concurrency:
+  group: day17-validation
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-17-sport-simulation
+      - run: pnpm test
