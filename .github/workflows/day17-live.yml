@@ -1,0 +1,43 @@
+name: Verify the chess laboratory on GitHub Pages
+on:
+  push:
+    branches: [day17-completion]
+    paths: [.github/workflows/day17-live.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      LIVE_URL: https://olgaiv39.github.io/advent-of-slop-17-sport-simulation/
+      ENTRY: index-BLgcegco.js
+      PREVIEW: 04a606b72611aa3287ffc5ee81173091718ff3e8f5d514e0286ceeb1b6a51ac9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Confirm the deployed assets and preview
+        run: |
+          for i in {1..20}; do
+            if curl -fsS --max-time 10 "${LIVE_URL}?verify=${GITHUB_SHA}" -o "$RUNNER_TEMP/day17.html" &&
+               grep -F "$ENTRY" "$RUNNER_TEMP/day17.html"; then break; fi
+            sleep 7
+          done
+          grep -F "$ENTRY" "$RUNNER_TEMP/day17.html"
+          grep -F '<advent-badge day="17" name="Sport simulation"></advent-badge>' "$RUNNER_TEMP/day17.html"
+          grep -F 'property="og:image" content="https://olgaiv39.github.io/advent-of-slop-17-sport-simulation/preview.png"' "$RUNNER_TEMP/day17.html"
+          curl -fsS "${LIVE_URL}preview.png?verify=${GITHUB_SHA}" -o "$RUNNER_TEMP/preview.png"
+          echo "$PREVIEW  $RUNNER_TEMP/preview.png" | sha256sum -c -
+          node -e "const f=require('fs').readFileSync(process.env.RUNNER_TEMP+'/preview.png'); if(f.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||f.readUInt32BE(16)!==1200||f.readUInt32BE(20)!==630)process.exit(1); console.log('Valid live 1200 x 630 PNG');"
+          curl -fsS "${LIVE_URL}engine/stockfish.wasm" -o "$RUNNER_TEMP/stockfish.wasm"
+          node -e "const f=require('fs').readFileSync(process.env.RUNNER_TEMP+'/stockfish.wasm'); if(f.subarray(0,4).toString('hex')!=='0061736d')process.exit(1); console.log('Live Stockfish Wasm bytes:',f.length);"
+      - name: Play a game, initialize Stockfish, and export a live experiment
+        run: |
+          npm install --prefix "$RUNNER_TEMP/day17-browser" playwright
+          export NODE_PATH="$RUNNER_TEMP/day17-browser/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          if [ -z "$CHROME_BIN" ]; then
+            "$RUNNER_TEMP/day17-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          timeout 160s node qa/day17.cjs
