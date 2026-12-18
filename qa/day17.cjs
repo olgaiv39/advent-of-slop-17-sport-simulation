@@ -155,6 +155,7 @@ async function certify(page){
 async function lab(page,live=false) {
   await page.getByRole('link',{name:'Physics lab',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#lab-status')?.textContent?.startsWith('t '),{},{timeout:20000});
+  assert.equal(await page.locator('#lab-summary').evaluate(node=>getComputedStyle(node).display),'grid');
   const t=Date.now();
   await button(page,'Run trial').click();
   await page.getByText('complete in',{exact:false}).waitFor({timeout:18000});
