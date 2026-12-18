@@ -115,3 +115,25 @@ test('special-move bodies follow the legal colour and capture squares',async()=>
   assert.ok(!ep.poses().some(p=>p.key==='d5'));
   castle.free();ep.free();
 });
+
+test('lab reactions, motion phases, piece size and a recorded clock press stay in SI units', async()=>{
+  await readyPhysics();
+  const pawn=scenarios.find(s=>s.id==='pawn')!, clock=scenarios.find(s=>s.id==='clock')!;
+  const slow=new RigidTrial(pawn,{...physicsDefault,reaction:.3,pieceScale:1.13},motorDefault);
+  const fast=new RigidTrial(pawn,{...physicsDefault,reaction:.3},{...motorDefault,speed:1.7});
+  const press=new RigidTrial(clock,{...physicsDefault,reaction:.2},motorDefault);
+  assert.ok(fast.releaseAt<slow.releaseAt);
+  assert.ok(Math.abs(slow.poses().find(p=>p.key==='e2')!.scale!-1.13)<1e-12);
+  for(let i=0;i<60;i++)slow.advance();
+  assert.equal(slow.phase,'Reaction');
+  assert.ok(slow.latest.travel<1e-9);
+  while(slow.latest.time<slow.releaseAt-slow.model.placement*.85)slow.advance();
+  assert.ok(slow.latest.y>physicsDefault.height*.85);
+  assert.ok(!press.markers().pressed);
+  while(!press.done)press.advance();
+  const marker=press.markers();
+  assert.ok(marker.pressed);
+  assert.ok(Math.abs(marker.hand[1]-marker.clock[1]+.003)<1e-10);
+  assert.equal(press.latest.deviation,0);
+  slow.free();fast.free();press.free();
+});

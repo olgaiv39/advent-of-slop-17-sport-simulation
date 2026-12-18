@@ -143,7 +143,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
           <div class="command-row"><button data-import="fen">Load FEN</button><button data-import="pgn">Load PGN</button><button data-export="fen">Export FEN</button><button data-export="pgn">Export PGN</button></div>
           <form id="keyboard-move"><label for="move-text">Enter SAN or coordinate move</label><div class="command-row"><input id="move-text" autocomplete="off" placeholder="Nf3 or g1f3"><button>Play move</button></div></form>
         </details>
-        <div class="command-row match-actions"><button data-pause>Pause</button><button data-claim>Claim draw</button><button data-resign>Resign</button><button data-reset>Reset</button></div>
+        <div class="command-row match-actions"><button data-pause>Pause</button><button data-claim>Claim draw</button><button data-resign>Resign</button><button data-reset>Reset</button><button data-rematch hidden>Rematch</button></div>
       </aside>
     </div>
     <section class="timing-panel">
@@ -247,6 +247,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     root.querySelector<HTMLButtonElement>('[data-claim]')!.disabled=!game.claimable()||Boolean(game.result)||game.phase==='clock';
     root.querySelector<HTMLButtonElement>('[data-pause]')!.disabled=Boolean(game.result||challengeMode||settings.opponent==='cpu');
     root.querySelector<HTMLButtonElement>('[data-pause]')!.textContent=game.resumedAt===null?'Resume practice':'Pause practice';
+    root.querySelector<HTMLButtonElement>('[data-rematch]')!.hidden=challengeMode||!game.result;
     if(game.result){
       const {winner,reason}=game.result;
       setStatus((winner?colorName(winner)+' wins':'Draw')+' · '+reason);
@@ -345,11 +346,12 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
       if(active&&token===job){searching=false;setStatus('Stockfish unavailable · '+String(error.message));}
     });
   }
-  function reset(){
+  function reset(rematch=false){
+    const startingFen=rematch?game.initial:challengeMode?challenges[entry]!.fen:undefined;
     cancelEngine();if(promo.open)promo.close();promotion=null;selected='';replay=-1;analysis=[];bestRecorded=false;virtualTime=0;
     const out=root.querySelector<HTMLElement>('#analysis')!;out.hidden=true;
-    game=base(challengeMode?challenges[entry]!.fen:undefined);
-    player=challengeMode?game.chess.turn():settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
+    game=base(startingFen);
+    if(!rematch)player=challengeMode?game.chess.turn():settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
     board.orient(player);setStatus('Select a piece to begin, or start the clocks.');refresh();stash();
   }
   async function analyse(){
@@ -414,6 +416,7 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     if(b.hasAttribute('data-start')){game.start(matchTime());setStatus(colorName(game.chess.turn())+' to move.');refresh();next();}
     else if(b.dataset.clock===game.active)press();
     else if(b.hasAttribute('data-reset'))reset();
+    else if(b.hasAttribute('data-rematch'))reset(true);
     else if(b.hasAttribute('data-retry')){
       const custom=root.querySelector<HTMLInputElement>('#custom-duration')!;
       duration=Number(root.querySelector<HTMLSelectElement>('#challenge-duration')!.value)||Math.max(1,Math.min(300,Number(custom.value)||10));

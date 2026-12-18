@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 
 const subpath='/advent-of-slop-17-sport-simulation/';
 const url=process.env.LIVE_URL||'http://127.0.0.1:4173'+subpath;
-const sizes=[[1920,1080],[1440,900],[1280,800],[1024,768],[768,1024],[430,932],[390,844],[375,667],[844,390]];
+const sizes=[[1920,1080],[1440,900],[1366,768],[1280,800],[1024,768],[768,1024],[430,932],[390,844],[375,667],[844,390]];
 const errors=[];
 const delay=(ms)=>new Promise(resolve=>setTimeout(resolve,ms));
 async function session(browser,width,height,flat=false) {
@@ -70,6 +70,9 @@ async function manualAndFiles(page) {
   assert.match(await fs.readFile(await (await g).path(),'utf8'),/1\. d4 d5 2\. c4 e6/);
   await button(page,'First position').click();assert.match(await page.locator('#match-status').innerText(),/Replay/);
   await button(page,'Live position').click();
+  await button(page,'Resign').click();
+  await button(page,'Rematch').click();
+  assert.match(await page.locator('#ply-count').innerText(),/0 plies/i);
   console.log('Manual clocks, duplicate press protection, persistence, FEN, PGN, replay and underpromotion passed.');
 }
 async function engine(page){
@@ -149,13 +152,15 @@ async function certify(page){
     assert.ok(Number(value)>=(unit==='mate'?1:135),JSON.stringify(item));
   }
 }
-async function lab(page) {
+async function lab(page,live=false) {
   await page.getByRole('link',{name:'Physics lab',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#lab-status')?.textContent?.startsWith('t '),{},{timeout:20000});
+  assert.equal(await page.locator('#lab-summary').evaluate(node=>getComputedStyle(node).display),'grid');
   const t=Date.now();
   await button(page,'Run trial').click();
   await page.getByText('complete in',{exact:false}).waitFor({timeout:18000});
   console.log('Physics trial browser wall time:',Date.now()-t,'ms.');
+  if(live)return;
   await button(page,'Keep as reference').click();
   await page.locator('#lab-metric').selectOption('energy');
   await screenshot(page,'physics');
@@ -163,13 +168,20 @@ async function lab(page) {
   await page.locator('#lab-export').click();
   const data=await fs.readFile(await(await file).path(),'utf8');
   assert.ok(data.includes('kinetic_J')&&data.split('\n').length>300);
-  for(let i=1;i<11;i++){
+  const count=await page.locator('#lab-scenario option').count();
+  assert.equal(count,13);
+  for(let i=1;i<count;i++){
     await page.locator('#lab-scenario').selectOption(String(i));
     await page.waitForFunction(()=>document.querySelector('#lab-status')?.textContent?.startsWith('t 0.000'));
     await button(page,'Single step').click();
     assert.match(await page.locator('#lab-status').innerText(),/t 0.004/);
   }
-  console.log('All 11 lab instruments opened; CSV and fixed time step passed.');
+  await page.locator('#lab-scenario').selectOption({label:'Reach and press the clock'});
+  await page.locator('#lab-params [name=reaction]').fill('.31');
+  await button(page,'Run trial').click();
+  await page.getByText('complete in',{exact:false}).waitFor({timeout:18000});
+  assert.match(await page.locator('#lab-summary').innerText(),/0.31 s/);
+  console.log('All 13 lab instruments opened; CSV, fixed step and the clock trial passed.');
 }
 async function monte(page,live=false) {
   await page.getByRole('link',{name:'Simulation',exact:true}).click();
@@ -210,6 +222,7 @@ async function monte(page,live=false) {
     await page.locator('[name=runs]').selectOption('10000');
     await button(page,'Run experiment').click();
     await page.getByText('Worker complete',{exact:false}).waitFor({timeout:45000});
+    assert.deepEqual(await page.locator('#sim-table tbody tr td:first-child').allTextContents(),['1+0','1+1','1+2','1+3','1+5']);
     console.log('10,000 runs per increment condition:',await page.locator('#sim-status').innerText());
   }
 }
@@ -220,7 +233,18 @@ async function main(){
     if(process.env.LIVE_URL){
       const {page,context}=await session(browser,1440,900);
       await page.locator('.board-stage.has-webgl canvas').waitFor({timeout:18000});
-      await engine(page);await monte(page,true);
+      await engine(page);
+      await page.getByRole('link',{name:'Last 10 seconds',exact:true}).click();
+      await button(page,'Start / retry').click();
+      await play(page,'g6','g7');
+      await page.getByText('White wins · Checkmate',{exact:true}).waitFor();
+      await page.locator('summary').filter({hasText:'Position & notation'}).click();
+      const pgn=page.waitForEvent('download');await button(page,'Export PGN').click();
+      assert.match(await fs.readFile(await(await pgn).path(),'utf8'),/\[Result "1-0"\]/);
+      await lab(page,true);
+      await monte(page,true);
+      await page.goBack();
+      await page.getByRole('heading',{name:'Physics lab',exact:true}).waitFor();
       assert.deepEqual(errors,[]);
       await context.close();
       console.log('Live site: WebGL, chess moves, Stockfish, seeded experiment and report download passed.');

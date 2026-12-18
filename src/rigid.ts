@@ -1,6 +1,6 @@
 import R from '@dimforge/rapier3d-compat';
 import { Chess } from 'chess.js';
-import { distance, lerp, minimumJerk, movement, squarePoint, type Motor, type Point } from './motor';
+import { castleRook, distance, lerp, minimumJerk, movement, squarePoint, type Motor, type Point } from './motor';
 import type { Scenario } from './scenarios';
 
 export const stepSize=1/240;
@@ -9,16 +9,16 @@ export const pieceRadius:Record<string,number>={p:.0135,n:.016,b:.016,r:.016,q:.
 const init=()=>R.init();
 let loading:Promise<void>|undefined;
 export function readyPhysics(){return loading??=init();}
-export type Pose={key:string;piece:string;color:'w'|'b'; position:Point; rotation:[number,number,number,number]};
+export type Pose={key:string;piece:string;color:'w'|'b'; position:Point; rotation:[number,number,number,number]; scale?:number};
 export interface PhysicsParameters {
   mass:number; friction:number; restitution:number; speed:number; angular:number; force:number;
-  gravity:number; drop:number; error:number; height:number;
+  gravity:number; drop:number; error:number; height:number; pieceScale:number; reaction:number;
 }
 export interface Sample {
   time:number; x:number;y:number;z:number; velocity:number; acceleration:number; omega:number;
   kinetic:number; potential:number; loss:number; impulse:number; contactForce:number; deviation:number; travel:number; tilt:number;
 }
-export const physicsDefault:PhysicsParameters={mass:.055,friction:.42,restitution:.16,speed:.07,angular:0,force:0,gravity:9.80665,drop:.003,error:.003,height:.108};
+export const physicsDefault:PhysicsParameters={mass:.055,friction:.42,restitution:.16,speed:.07,angular:0,force:0,gravity:9.80665,drop:.003,error:.003,height:.108,pieceScale:1,reaction:0};
 const vec=(p:Point)=>({x:p[0],y:p[1],z:p[2]});
 const point=(p:{x:number;y:number;z:number}):Point=>[p.x,p.y,p.z];
 interface Entry { key:string;piece:string;color:'w'|'b'; body:R.RigidBody; radius:number }
@@ -41,7 +41,13 @@ export class RigidTrial {
   private previous:Point;
   private velocity:Point=[0,0,0];
   private travel=0;
-  private motionTime:number;
+  private readonly liftStart:number;
+  readonly releaseAt:number;
+  readonly pressAt:number;
+  readonly motionEnd:number;
+  private readonly captureAt:number;
+  private readonly captureSquare:string|null;
+  private readonly tray:Point|null;
   readonly endTime:number;
   readonly lift:number;
   constructor(readonly scenario:Scenario,readonly parameters:PhysicsParameters,readonly motor:Motor,readonly dt=stepSize){
@@ -56,33 +62,44 @@ export class RigidTrial {
     this.world.createCollider(R.ColliderDesc.cuboid(.8,.02,.8).setTranslation(0,-.17,0).setFriction(parameters.friction));
     this.from=squarePoint(scenario.from,motor.square);
     this.target=squarePoint(scenario.to,motor.square);
-    this.previous=this.from;
     this.model=movement(scenario,{...motor,clearance:parameters.height});
-    this.lift=scenario.id==='impact'?.009:parameters.height+(scenario.action==='knight'?.012:0);
-    this.route=scenario.action==='clock'?[this.model.points[4]!,this.model.points[5]!]:[this.model.points[0]!,this.from,[this.from[0],this.lift,this.from[2]],[this.target[0],this.lift,this.target[2]],this.target,this.model.points[5]!];
-    this.motionTime=Math.max(.24,this.model.pickup+this.model.transport+this.model.placement);
-    this.endTime=this.model.reach+this.motionTime+this.model.handling+this.model.clockReach+1.25;
-    const rank=scenario.side==='w'?'1':'8', kingside=scenario.to[0]==='g';
-    if(scenario.action==='castle')this.rookMove={from:(kingside?'h':'a')+rank,to:(kingside?'f':'d')+rank};
-    const captured=scenario.action==='en passant'?scenario.to[0]!+scenario.from[1]:
+    this.lift=scenario.id==='impact'?.009:parameters.height+(scenario.action==='knight'?.016:0);
+    if(scenario.action==='castle')this.rookMove=castleRook(scenario.to);
+    this.captureSquare=scenario.action==='en passant'?scenario.to[0]!+scenario.from[1]:
       scenario.action==='capture'?scenario.to:null;
+    const clockOnly=scenario.action==='clock';
+    this.tray=this.captureSquare?[(motor.clock==='left'?-1:1)*motor.square*5.2,.018,squarePoint(this.captureSquare,motor.square)[2]]:null;
+    this.captureAt=parameters.reaction+(this.captureSquare?this.model.handling:0);
+    this.liftStart=this.captureAt+this.model.reach;
+    this.releaseAt=this.liftStart+this.model.pickup+this.model.transport+this.model.placement;
+    this.motionEnd=this.releaseAt+(this.rookMove?Math.max(.24,this.model.handling):scenario.action==='promotion'?this.model.handling:0);
+    this.pressAt=(clockOnly?parameters.reaction:this.motionEnd)+this.model.clockReach;
+    this.endTime=this.pressAt+this.model.press+(clockOnly?.15:1.15);
+    const handHeight=(pieceHeight[scenario.piece]??.06)*parameters.pieceScale*.66;
+    const clockSource:Point=[this.target[0],.025,this.target[2]];
+    const fromGrip:Point=[this.from[0],handHeight,this.from[2]];
+    const toGrip:Point=[this.target[0]+parameters.error,handHeight+parameters.drop,this.target[2]];
+    this.route=clockOnly?[clockSource,this.model.points[5]!] :
+      [this.tray?[this.tray[0],.06,this.tray[2]]:this.model.points[0]!,fromGrip,[fromGrip[0],handHeight+this.lift,fromGrip[2]],
+        [toGrip[0],handHeight+this.lift,toGrip[2]],toGrip,this.model.points[5]!];
     const board=new Chess(scenario.fen);
     const pieces=board.board().flat();
     for(const piece of pieces){
       if(!piece) continue;
       const moving=piece.square===scenario.from&&scenario.action!=='clock';
       const rook=piece.square===this.rookMove?.from;
-      const entry=this.create(piece.square,piece.type,piece.color,squarePoint(piece.square,motor.square),moving||rook);
+      const entry=this.create(piece.square,piece.type,piece.color,squarePoint(piece.square,motor.square),moving||rook||piece.square===this.captureSquare);
       if(rook) this.rook=entry;
-      if(piece.square===captured) this.victim=entry;
+      if(piece.square===this.captureSquare) this.victim=entry;
     }
     const tracked=this.entries.find(e=>e.key===scenario.from);
     if(!tracked) throw new Error('Physics scenario has no starting body');
     this.tracked=tracked;
+    this.previous=point(tracked.body.translation());
     this.observe(0,0);
   }
   private create(key:string,piece:string,color:'w'|'b',at:Point,held:boolean){
-    const p=this.parameters, radius=(pieceRadius[piece]??.014)*this.motor.square/.055, h=pieceHeight[piece]??.06;
+    const p=this.parameters, radius=(pieceRadius[piece]??.014)*p.pieceScale, h=(pieceHeight[piece]??.06)*p.pieceScale;
     const desc=(held?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.dynamic())
       .setTranslation(at[0],at[1],at[2]).setCcdEnabled(true).setAngularDamping(.07).setLinearDamping(.015);
     if(piece==='n'&&color==='b') desc.setRotation({x:0,y:1,z:0,w:0});
@@ -99,32 +116,55 @@ export class RigidTrial {
     this.entries.push(entry);
     return entry;
   }
-  private liftedProgress(t:number){
-    const s=minimumJerk(Math.max(0,Math.min(1,t)));
-    const from=this.from,to=this.target;
-    const position=lerp(from,to,s);
-    const isImpact=this.scenario.id==='impact';
-    const separate=Math.max(0,Math.min(1,t/.23,(1-t)/.22));
-    position[1]=this.parameters.drop+this.lift*(isImpact?Math.sin(Math.PI*s):minimumJerk(separate));
-    position[0]+=this.parameters.error*s;
-    return position;
+  private segment(from:Point,to:Point,t:number,duration:number){
+    return lerp(from,to,minimumJerk(Math.max(0,Math.min(1,t/Math.max(this.dt,duration)))));
+  }
+  private pickupPath(from:Point,to:Point,t:number,pickup:number,transport:number,placement:number,clearance:number){
+    const highFrom:Point=[from[0],clearance,from[2]], highTo:Point=[to[0],clearance,to[2]];
+    if(t<pickup)return this.segment(from,highFrom,t,pickup);
+    if(t<pickup+transport)return this.segment(highFrom,highTo,t-pickup,transport);
+    return this.segment(highTo,to,t-pickup-transport,placement);
+  }
+  private placementPoint():Point{
+    return [this.target[0]+this.parameters.error,this.parameters.drop,this.target[2]];
+  }
+  get phase(){
+    const t=this.elapsed;
+    if(t<this.parameters.reaction)return 'Reaction';
+    if(this.captureSquare&&t<this.captureAt)return 'Remove captured piece';
+    if(this.scenario.action!=='clock'){
+      if(t<this.liftStart)return 'Reach';
+      if(t<this.liftStart+this.model.pickup)return 'Lift';
+      if(t<this.liftStart+this.model.pickup+this.model.transport)return 'Transport';
+      if(t<this.releaseAt)return 'Placement';
+      if(t<this.motionEnd)return this.rookMove?'Move rook':'Promotion handling';
+    }
+    if(t<this.pressAt)return 'Reach clock';
+    if(t<this.pressAt+this.model.press)return 'Clock press';
+    return this.done?'Complete':'Settling';
   }
   advance(){
     if(this.done)return;
     const p=this.parameters, scenario=this.scenario;
     const time=this.elapsed+this.dt;
-    const start=this.model.reach+(['capture','en passant'].includes(scenario.action)?this.model.handling:0);
-    if(this.victim&&time>=start){
-      this.world.removeRigidBody(this.victim.body);
-      this.entries=this.entries.filter(e=>e!==this.victim);
-      this.victim=undefined;
+    if(this.victim){
+      if(time>=this.captureAt){
+        this.world.removeRigidBody(this.victim.body);
+        this.entries=this.entries.filter(e=>e!==this.victim);
+        this.victim=undefined;
+      }else if(time>p.reaction){
+        const captured=squarePoint(this.victim.key,this.motor.square);
+        const handling=this.model.handling;
+        this.victim.body.setNextKinematicTranslation(vec(this.pickupPath(captured,this.tray!,time-p.reaction,
+          handling*.27,handling*.46,handling*.27,Math.max(.10,this.lift))));
+      }
     }
     if(scenario.action!=='clock'&&!this.released){
-      const fraction=(time-start)/this.motionTime;
-      if(fraction>0&&fraction<1){
-        this.tracked.body.setNextKinematicTranslation(vec(this.liftedProgress(fraction)));
-      } else if(fraction>=1){
-        const position=this.liftedProgress(1);
+      if(time>this.liftStart&&time<this.releaseAt){
+        this.tracked.body.setNextKinematicTranslation(vec(this.pickupPath(this.from,this.placementPoint(),time-this.liftStart,
+          this.model.pickup,this.model.transport,this.model.placement,this.lift)));
+      } else if(time>=this.releaseAt){
+        const position=this.placementPoint();
         if(scenario.action==='promotion'){
           const {key,color,body}=this.tracked;
           this.world.removeRigidBody(body);
@@ -146,7 +186,8 @@ export class RigidTrial {
     if(this.rook&&this.rookMove){
       const from=squarePoint(this.rookMove.from,this.motor.square);
       const to=squarePoint(this.rookMove.to,this.motor.square);
-      const phase=(time-start-this.motionTime)/Math.max(.24,this.model.handling);
+      const progress=(time-this.releaseAt)/Math.max(.24,this.model.handling);
+      const phase=(progress-.16)/.84;
       if(phase>0&&phase<1){
         const horizontal=Math.max(0,Math.min(1,(phase-.25)/.50));
         const vertical=Math.max(0,Math.min(1,phase/.25,(1-phase)/.25));
@@ -185,7 +226,7 @@ export class RigidTrial {
     this.samples.push({time:this.elapsed,x:at[0],y:at[1],z:at[2],velocity:Math.hypot(...speed),
       acceleration:this.elapsed?distance(speed,this.velocity)/this.dt:0,omega:Math.hypot(...w),
       kinetic:energy.kinetic,potential:energy.potential,loss:this.released?Math.max(0,this.releaseEnergy-energy.total):0,
-      contactForce,impulse,deviation:Math.hypot(at[0]-this.target[0],at[2]-this.target[2]),travel:this.travel,
+      contactForce,impulse,deviation:this.scenario.action==='clock'?0:Math.hypot(at[0]-this.target[0],at[2]-this.target[2]),travel:this.travel,
       tilt:Math.acos(Math.max(-1,Math.min(1,1-2*(q.x*q.x+q.z*q.z))))*180/Math.PI});
     this.previous=at;this.velocity=speed;
   }
@@ -194,15 +235,35 @@ export class RigidTrial {
   poses():Pose[]{
     return this.entries.map(e=>{
       const q=e.body.rotation();
-      return {key:e.key,piece:e.piece,color:e.color,position:point(e.body.translation()),rotation:[q.x,q.y,q.z,q.w]};
+      return {key:e.key,piece:e.piece,color:e.color,position:point(e.body.translation()),rotation:[q.x,q.y,q.z,q.w],scale:this.parameters.pieceScale*.055/this.motor.square};
     });
   }
   markers(){
     const body=this.tracked.body, com=point(body.worldCom()), pos=point(body.translation());
-    const fraction=Math.min(1,this.elapsed/Math.max(.01,this.endTime-1));
-    const section=Math.min(this.route.length-2,Math.floor(fraction*(this.route.length-1)));
-    const hand=lerp(this.route[section]!,this.route[section+1]!,minimumJerk(Math.min(1,fraction*(this.route.length-1)-section)));
-    return {com,pos,radius:this.tracked.radius,hand,velocity:point(body.linvel()),force:this.latest.contactForce};
+    const t=this.elapsed, clock=this.model.points[5]!;
+    const reachStart=this.route[0]!;
+    let hand:Point;
+    if(this.scenario.action==='clock'||t>=this.motionEnd){
+      const start=this.scenario.action==='clock'?this.parameters.reaction:this.motionEnd;
+      const grip=this.rookMove?this.model.clockStart:this.route.at(-2)!;
+      hand=t<this.pressAt?this.segment(grip,clock,t-start,this.model.clockReach):
+        this.segment(clock,[clock[0],clock[1]-.003,clock[2]],t-this.pressAt,this.model.press);
+    }else if(this.victim&&t>=this.parameters.reaction){
+      const at=this.victim.body.translation();
+      hand=[at.x,at.y+(pieceHeight[this.victim.piece]??.06)*this.parameters.pieceScale*.66,at.z];
+    }else if(this.rook&&t>=this.releaseAt){
+      const at=this.rook.body.translation();
+      const grip:Point=[at.x,at.y+pieceHeight.r!*this.parameters.pieceScale*.66,at.z];
+      const reach=Math.max(.24,this.model.handling)*.16;
+      hand=this.segment(this.route.at(-2)!,grip,t-this.releaseAt,reach);
+    }else if(t<this.liftStart){
+      hand=this.segment(reachStart,this.route[1]!,t-this.captureAt,this.model.reach);
+    }else{
+      hand=[pos[0],pos[1]+(pieceHeight[this.tracked.piece]??.06)*this.parameters.pieceScale*.66,pos[2]];
+    }
+    return {com,pos,radius:this.tracked.radius,hand,clock,pressed:t>=this.pressAt+this.model.press,
+      velocity:point(body.linvel()),force:this.latest.contactForce};
+
   }
   free(){this.queue.free();this.world.free();}
 }
