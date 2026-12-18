@@ -62,7 +62,6 @@ export class RigidTrial {
     this.world.createCollider(R.ColliderDesc.cuboid(.8,.02,.8).setTranslation(0,-.17,0).setFriction(parameters.friction));
     this.from=squarePoint(scenario.from,motor.square);
     this.target=squarePoint(scenario.to,motor.square);
-    this.previous=this.from;
     this.model=movement(scenario,{...motor,clearance:parameters.height});
     this.lift=scenario.id==='impact'?.009:parameters.height+(scenario.action==='knight'?.016:0);
     if(scenario.action==='castle')this.rookMove=castleRook(scenario.to);
@@ -96,6 +95,7 @@ export class RigidTrial {
     const tracked=this.entries.find(e=>e.key===scenario.from);
     if(!tracked) throw new Error('Physics scenario has no starting body');
     this.tracked=tracked;
+    this.previous=point(tracked.body.translation());
     this.observe(0,0);
   }
   private create(key:string,piece:string,color:'w'|'b',at:Point,held:boolean){
