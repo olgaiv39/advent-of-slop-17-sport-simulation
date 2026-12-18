@@ -7,7 +7,7 @@ import { seedDemo } from './play';
 const experiments=[
   ['rating','The rating gap','Evaluate the nominal 2300–2000 comparison across seven Fischer controls.'],
   ['placement','Clock placement','Pair identical moves across both clock sides and handedness settings.'],
-  ['increment','The value of one second','Compare the same virtual match schedules with 0, 1 and 2 seconds of increment.'],
+  ['increment','The value of one second','Compare the same virtual match schedules with 0, 1, 2, 3 and 5 seconds of increment.'],
   ['precision','Precision versus speed','Vary movement speed under an explicit error and recovery model.'],
   ['cost','The cost of a move','Compare the execution distributions for different move types.'],
   ['pgn','Same game, different conditions','Load a PGN and hold its moves fixed while changing the modelled conditions.'],
@@ -136,7 +136,7 @@ export function mountSimulation(root:HTMLElement, goPlay:()=>void){
   });
   function monte(c:Experiment){
     stop();
-    const options=selected==='rating'?[[60,0],[60,1],[180,0],[180,2],[300,0],[300,3],[600,0]]:[[c.base,0],[c.base,1],[c.base,2]];
+    const options=selected==='rating'?[[60,0],[60,1],[180,0],[180,2],[300,0],[300,3],[600,0]]:[0,1,2,3,5].map(increment=>[c.base,increment]);
     const configs=options.map(([base,increment])=>({...c,base:base!,increment:increment!}));
     progress.hidden=false;progress.value=0;cancel.disabled=false;status.textContent='Sampling clock races…';
     const current=worker=new Worker(new URL('./monte.worker.ts',import.meta.url),{type:'module'});
@@ -148,10 +148,10 @@ export function mountSimulation(root:HTMLElement, goPlay:()=>void){
         progress.value=data.completed/data.total;status.textContent=data.completed.toLocaleString()+' / '+data.total.toLocaleString()+' samples';
       }else if(data.kind==='results'){
         const results=data.results as Aggregate[];
-        const rows:(string|number)[][]=[['Control','A wins','Draws','A losses','A score','A flags','B flags','A decision s','A execution s','B decision s','B execution s','A win CI low','A win CI high','A score CI low','A score CI high','Paired difference','Paired CI low','Paired CI high']];
+        const rows:(string|number)[][]=[['Control','A wins','Draws','A losses','A score','A flags','B flags','A flag rate','B flag rate','A decision s','A execution s','B decision s','B execution s','A win CI low','A win CI high','A score CI low','A score CI high','Paired difference','Paired CI low','Paired CI high']];
         configs.forEach((v,i)=>{
           const r=results[i]!, pair=data.pairwise[i-1];
-          rows.push([`${v.base/60}+${v.increment}`,r.win,r.draw,r.loss,f(r.score,4),...r.flags,f(r.decision[0]),f(r.execution[0]),f(r.decision[1]),f(r.execution[1]),
+          rows.push([`${v.base/60}+${v.increment}`,r.win,r.draw,r.loss,f(r.score,4),...r.flags,...r.flags.map(n=>percent(n/r.n)),f(r.decision[0]),f(r.execution[0]),f(r.decision[1]),f(r.execution[1]),
             ...r.interval.map(x=>f(x,4)),...r.scoreInterval.map(x=>f(x,4)),i?f(pair.mean,4):'Baseline',i?f(pair.interval[0],4):'',i?f(pair.interval[1],4):'']);
         });
         const labels=configs.map(v=>v.base/60+'+'+v.increment);
@@ -179,6 +179,7 @@ export function mountSimulation(root:HTMLElement, goPlay:()=>void){
     const t=performance.now(), random=rng(c.seed);
     const picks=Array.from({length:c.runs},(_,i)=>sampleMove(random,i%2?'b':'w'));
     let rows:(string|number)[][]=[], series:Series[]=[], x='',y='',notes='';
+    let config=[c];
     if(selected==='placement'){
       const conditions=[['right','right'],['right','left'],['left','right'],['left','left']] as const;
       const means=conditions.map(([hand,clock])=>{
@@ -240,21 +241,24 @@ export function mountSimulation(root:HTMLElement, goPlay:()=>void){
       const match=chess.history({verbose:true});
       if(!match.length)throw new Error('Provide a PGN with at least one legal move.');
       let left=0,right=0;const lc=[c.base,c.base],rc=[c.base,c.base];
+      config=(['left','right'] as const).map(clock=>({...c,motor:{...c.motor,clock}}));
       rows=[['Ply','Move','Left clock execution s','Right clock execution s','Left condition mover clock s','Right condition mover clock s']];
       series=[{label:'Left clock',values:[]},{label:'Right clock',values:[]}];
       match.forEach((m,i)=>{
         const move:MoveSpec={action:actionOf(m),from:m.from,to:m.to,side:m.color};
-        const l=movement(move,{...c.motor,clock:'left',hand:c.a.hand,speed:c.a.speed}).total;
-        const r=movement(move,{...c.motor,clock:'right',hand:c.b.hand,speed:c.b.speed}).total;
+        const profile=m.color==='w'?c.a:c.b;
+        const motor={...c.motor,hand:profile.hand,speed:profile.speed};
+        const l=movement(move,{...motor,clock:'left'}).total;
+        const r=movement(move,{...motor,clock:'right'}).total;
         left+=l;right+=r;const j=m.color==='w'?0:1;
         const consume=(time:number,seconds:number)=>time<=seconds?0:time-seconds+c.increment;
         lc[j]=consume(lc[j]!,l);rc[j]=consume(rc[j]!,r);
         rows.push([i+1,m.san,f(l,3),f(r,3),f(lc[j]!,3),f(rc[j]!,3)]);
         series[0]!.values.push([i+1,left]);series[1]!.values.push([i+1,right]);
       });
-      x='Ply in supplied game';y='Cumulative execution (s)';notes='Counterfactual holding the legal moves fixed. The clocks include only predicted execution and increment, with no thinking time.';
+      x='Ply in supplied game';y='Cumulative execution (s)';notes='Left and right use the same PGN, colour-specific profiles, square size and increment. The clocks include predicted execution only; a clock stays at zero after a flag.';
     }
-    report={name:c.label,notes,config:[c],results:[],rows,series,x,y,elapsed:performance.now()-t};
+    report={name:c.label,notes,config,results:[],rows,series,x,y,elapsed:performance.now()-t};
     showReport();headline.innerHTML=`<div><small>Paired evaluation</small><strong>${rows.length-1} rows</strong></div><div><small>Seed</small><strong>${c.seed}</strong></div>`;
     status.textContent='Computed in '+Math.round(report.elapsed)+' ms.';
   }

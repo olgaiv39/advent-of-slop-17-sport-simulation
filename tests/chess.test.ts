@@ -40,8 +40,10 @@ test('pause, mate without clock press, and flag with bare king',()=>{
   assert.equal(game.remaining('w',5050),650);
   assert.equal(game.move({from:'g6',to:'g7'},5200)?.san,'Qg7#');
   assert.equal(game.phase,'finished');assert.equal(game.result?.winner,'w');
+  assert.match(game.chess.pgn(),/\[Result "1-0"\]/);
   const t=new Tournament(100,0,'7k/8/8/8/8/4K3/8/4R3 w - - 0 1');
   t.start(0);t.tick(101);assert.equal(t.result?.winner,null);
+  assert.match(t.chess.pgn(),/\[Result "1\/2-1\/2"\]/);
   assert.equal(canPossiblyMate(t.chess,'b'),false);
 });
 test('claims, fivefold, 75 moves and FEN/PGN round trips',()=>{
@@ -77,4 +79,40 @@ test('monotonic accounting recovers a sleep gap and ignores backward wall time',
   assert.equal(clock.sample(250,10050),250);
   assert.equal(clock.sample(300,40050),30250);
   assert.equal(clock.sample(350,39000),30300);
+});
+
+test('short tactical studies allow every legal mating line and have the advertised depth',()=>{
+  function winningMoves(fen:string,limit:number){
+    const board=new Chess(fen), attacker=board.turn();
+    const cache=new Map<string,boolean>();
+    function search(remaining:number):boolean{
+      const key=board.fen()+' '+remaining;
+      const previous=cache.get(key);
+      if(previous!==undefined)return previous;
+      const ourTurn=board.turn()===attacker;
+      const moves=board.moves({verbose:true});
+      if(!moves.length)return board.isCheckmate()&&!ourTurn;
+      if(ourTurn&&remaining===0)return false;
+      const evaluate=(move:(typeof moves)[number])=>{
+        board.move({from:move.from,to:move.to,promotion:move.promotion});
+        const found=search(remaining-Number(ourTurn));
+        board.undo();
+        return found;
+      };
+      const found=ourTurn?moves.some(evaluate):moves.every(evaluate);
+      cache.set(key,found);
+      return found;
+    }
+    return board.moves({verbose:true}).filter(move=>{
+      board.move({from:move.from,to:move.to,promotion:move.promotion});
+      const wins=search(limit-1);
+      board.undo();return wins;
+    }).map(move=>move.san);
+  }
+  for(const [index,length] of [[6,2],[7,3]] as const){
+    const fen=challenges[index]!.fen;
+    assert.equal(winningMoves(fen,length-1).length,0);
+    assert.ok(winningMoves(fen,length).length>0);
+  }
+  assert.ok(winningMoves(challenges[10]!.fen,1).length>1);
 });

@@ -1,0 +1,67 @@
+name: Validate the chess laboratory
+on:
+  push:
+    branches: [day17-completion]
+    paths: [src/**, tests/**, index.html, package.json, pnpm-lock.yaml, scripts/**, .github/workflows/day17-completion.yml, qa/day17.cjs]
+permissions:
+  contents: write
+concurrency:
+  group: day17-completion
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-17-sport-simulation
+      - run: pnpm test
+      - name: Run desktop and mobile Chromium tests against the production subpath
+        run: |
+          npm install --prefix "$RUNNER_TEMP/day17-browser" playwright
+          export NODE_PATH="$RUNNER_TEMP/day17-browser/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          if [ -z "$CHROME_BIN" ]; then
+            "$RUNNER_TEMP/day17-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          mkdir -p "$RUNNER_TEMP/day17-www/advent-of-slop-17-sport-simulation"
+          cp -a dist/. "$RUNNER_TEMP/day17-www/advent-of-slop-17-sport-simulation/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/day17-www" > /tmp/day17-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..15}; do
+            curl -fsS http://127.0.0.1:4173/advent-of-slop-17-sport-simulation/ >/dev/null && break
+            sleep 1
+          done
+          wc -c public/engine/stockfish.js public/engine/stockfish.wasm
+          timeout 375s node qa/day17.cjs || { tail -45 /tmp/day17-server.log; exit 1; }
+      - name: Record reviewed assets and challenge evidence
+        run: |
+          mkdir -p qa-output/parts
+          split -b 400000 -d -a 3 public/preview.png qa-output/parts/preview-
+          split -b 400000 -d -a 3 qa-output/experiment-report.png qa-output/parts/report-
+          sha256sum public/preview.png qa-output/experiment-report.png > qa-output/sha256.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/preview.png qa-output/*.jpg qa-output/parts qa-output/*.json qa-output/sha256.txt
+          git commit -m 'Capture the chess table, validated positions and experimental report'
+          git push origin HEAD:day17-completion
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: Grandmasters-Table-browser-review
+          path: |
+            public/preview.png
+            qa-output/*.jpg
+            qa-output/experiment-report.png
+            qa-output/challenge-verification.json
+          retention-days: 7

@@ -149,7 +149,9 @@ h3{font-size:clamp(1.25rem,2.4vw,1.9rem)}
 .research-panel>.section-label{flex-wrap:wrap}
 .research-panel>.hint{padding:0 .8rem .7rem}
 #lab-trace{min-height:10rem;padding:.7rem}
-#lab-trace .chart-svg{max-height:24rem}
+#lab-trace .trial-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem .85rem;margin:.75rem .8rem 0;padding:.6rem 0;border-bottom:1px solid var(--edge)}
+.trial-summary div{min-width:0}.trial-summary dt{font:.72rem var(--mono);color:var(--muted)}.trial-summary dd{margin:.16rem 0 0;color:var(--ink);font:500 1.03rem var(--mono)}
+.chart-svg{max-height:24rem}
 .chart-svg{display:block;width:100%;max-height:20rem;background:#15251d}
 .chart-svg text{fill:#d7daca;font:12px var(--mono)}
 .chart-key{display:flex;gap:.45rem .8rem;flex-wrap:wrap;margin-top:.32rem}

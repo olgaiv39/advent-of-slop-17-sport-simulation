@@ -21,4 +21,6 @@ export const scenarios:Scenario[]=[
   {id:'rush',name:'Rushed placement · release test',fen:startFen,from:'e2',to:'e4',side:'w',action:'pawn',piece:'p',free:true,note:'A faster horizontal release applies residual velocity and angular motion.'},
   {id:'impact',name:'Adjacent piece collision',fen:'7k/8/8/8/8/4P3/3PN3/K7 w - - 0 1',from:'e2',to:'e3',side:'w',action:'knight',piece:'n',free:true,note:'An intentionally low, illegal physical motion brings the knight into contact with a neighbouring pawn. The laboratory does not change the legal chess position.'},
   {id:'clock',name:'Reach and press the clock',fen:startFen,from:'e2',to:'e4',side:'w',action:'clock',piece:'p',note:'The marker leaves the selected location for the clock. The pieces stay at rest.'},
+  {id:'queen',name:'Long queen · a2–h2',fen:'7k/8/8/8/8/8/Q7/K7 w - - 0 1',from:'a2',to:'h2',side:'w',action:'slide',piece:'q',note:'A full-rank traverse isolates the horizontal transport phase.'},
+  {id:'en-passant',name:'En passant · e5×d6',fen:open(['e4','a6','e5','d5']),from:'e5',to:'d6',side:'w',action:'en passant',piece:'p',note:'The hand removes the pawn from d5. The moving pawn lands on the separate square d6.'},
 ];

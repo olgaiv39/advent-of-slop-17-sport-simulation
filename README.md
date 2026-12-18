@@ -6,15 +6,15 @@
 
 - **Play.** Select or drag a piece, or enter SAN or coordinate notation in Position & notation. Match settings configure local play, an opponent or a demonstration using Stockfish, Fischer time controls, the manual clock, board materials and graphics quality. A manual placement takes effect on the board immediately, and pressing the active side starts the opponent’s clock. Space also presses the clock while focus is outside a control. The board supports a keyboard square grid, four camera angles, flipping and a 2D view.
 - **Last 10 Seconds.** Start one of 15 endgame positions on a short clock and convert against Stockfish. Best remaining times are stored locally. Move telemetry and tape replay are available after an attempt.
-- **Physics Lab.** Eleven deterministic trial configurations run in Rapier at 240 Hz. Run, pause, step, compare, and export a trace. Use the ring, path and velocity markers to inspect displacement. The reference trace freezes the currently recorded sample.
-- **Simulation.** Compare rating gaps, increment, hand and clock side, speed and recovery, move classes, or a supplied PGN. Export a report PNG, chart PNG, CSV or full JSON configuration. The engine demonstration plays complete legal moves on a single shared Stockfish worker.
+- **Physics Lab.** Thirteen deterministic trial configurations run in Rapier at 240 Hz. Run, pause, step, replay, compare, and export a trace. The lab separates reaction, pickup, transport, placement, special handling and clock reach. The press marker shows a modelled 3 mm button stroke. The reference trace freezes the currently recorded sample.
+- **Simulation.** Compare rating gaps, 0/1/2/3/5-second increments, hand and clock side, speed and recovery, move classes, or a supplied PGN. The supplied PGN uses the same profile for each colour across both clock positions. Export a report PNG, chart PNG, CSV or full JSON configuration. The engine demonstration plays complete legal moves on a single shared Stockfish worker.
 
 ## Models and references
 
 - [FIDE Laws of Chess](https://handbook.fide.com/chapter/e012023) and [FIDE equipment specifications](https://handbook.fide.com/chapter/ChessEquipmentWithoutElectronicComponenets032026). Tournament dimensions inform the artwork and physics. The illustrative mass, friction and restitution ranges are experimental inputs.
 - [MacKenzie’s review of Fitts’ Law](https://www.yorku.ca/mack/hci1992.html) and [Flash & Hogan’s minimum-jerk model](https://doi.org/10.1523/JNEUROSCI.05-07-01688.1985). Physical execution uses (a+b\log_2(1+D/W)) for individual reaches, lifts to a configurable clearance, and accounts for additional handling. Coefficients and clock-reaching assumptions are editable and have not been calibrated to player measurements.
 - [FIDE rating regulations](https://handbook.fide.com/chapter/B022024) and [Van Harreveld et al., chess under time pressure](https://ejwagenmakers.com/2007/HarreveldEtAl2007.pdf). The surrogate uses separately sampled move schedules and rating outcomes, with flags replacing rating outcomes when clocks expire first. Expected score includes draws. Seeds and common random numbers reproduce paired comparisons. Wilson intervals describe proportions and Hoeffding bounds describe mean score and paired differences conditional on the specified model.
-- [Rapier](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/) integrates SI-unit compounds, Coulomb contact and continuous collision detection. The held piece follows an imposed trajectory and becomes dynamic on release. The energy residual includes friction, impacts, damping and solver error. The angular energy plot uses a mean principal inertia.
+- [Rapier](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/) integrates SI-unit compounds, Coulomb contact and continuous collision detection. The held piece follows separate minimum-jerk lift, horizontal transport and descent segments. It becomes dynamic on release. Capture removal and castling’s second piece have their own segments. Board square size and piece scale are independent controls. The energy residual includes friction, impacts, damping and solver error. The angular energy plot uses a mean principal inertia.
 - Challenge positions are original study exercises verified by Stockfish. The sample PGN is an illustrative sequence. The Monte Carlo move mix and match length are synthetic. Online game timestamps are not used as over-the-board measurements.
 
 ## Architecture and licenses
@@ -43,7 +43,7 @@ The numerical tests cover legal moves, flags and increments, FEN/PGN, free fall,
 
 Codex implemented the project with an OpenAI GPT-6 family coding model. The exact model variant and token-usage measurement were unavailable.
 
-### Release observations
+### Original deployment measurements
 
 The release run passed 14 chess, physics and statistical test groups and Chromium interaction tests at nine desktop, tablet and phone sizes. The tested Stockfish build reported a winning line or evaluation for each of the 15 positions at a 140,000-node search budget. The [position audit](qa/challenge-verification.json) records the UCI moves and evaluations. [Release validation logs](https://github.com/olgaiv39/advent-of-slop-17-sport-simulation/actions/runs/50178195020)
 

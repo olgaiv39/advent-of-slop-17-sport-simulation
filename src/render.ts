@@ -180,6 +180,8 @@ export class SceneBoard {
   private hover='';
   private marks=new T.Group();
   private laboratory=new T.Group();
+  private overlayTrial:RigidTrial|null=null;
+  private labGuide:{clock:T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>; com:T.Mesh;hand:T.Mesh;support:T.Mesh;velocity:T.Line}|null=null;
   private pieceRoot=new T.Group();
   private ray=new T.Raycaster();
   private plane=new T.Plane(new T.Vector3(0,1,0),0);
@@ -307,6 +309,7 @@ export class SceneBoard {
       }
       model.position.set(...pose.position).multiplyScalar(scale);
       model.quaternion.set(...pose.rotation);
+      model.scale.setScalar(pose.scale??1);
     }
     this.draw();
   }
@@ -317,7 +320,7 @@ export class SceneBoard {
     this.animated={piece,path:[start,end],started:performance.now(),duration:physical?350:150};
     this.draw();
   }
-  lab(trial:RigidTrial|null,overlays:boolean){
+  private clearLabGuide(){
     this.laboratory.traverse(o=>{
       if(o instanceof T.Line||o instanceof T.Mesh){
         o.geometry.dispose();
@@ -325,26 +328,45 @@ export class SceneBoard {
       }
     });
     this.laboratory.clear();
-    if(!trial){this.draw();return;}
+    this.overlayTrial=null;
+    this.labGuide=null;
+  }
+  lab(trial:RigidTrial|null,overlays:boolean){
+    if(!trial){if(this.labGuide)this.clearLabGuide();this.draw();return;}
     const size=1/trial.motor.square;
     this.setPoses(trial.poses(),size);
-    if(overlays){
-      const convert=(p:Point)=>new T.Vector3(...p).multiplyScalar(size);
-      const points=trial.route.map(convert);
-      this.laboratory.add(new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xd9b979})));
-      const marks=trial.markers();
-      for(const [position,color,r] of [[marks.com,0xffd681,.088],[marks.hand,0xe8c69a,.066]] as const){
-        const marker=new T.Mesh(new T.SphereGeometry(r,12,10),new T.MeshBasicMaterial({color}));marker.position.copy(convert(position));this.laboratory.add(marker);
-      }
-      const polygon=new T.Mesh(new T.RingGeometry(marks.radius*size*.94,marks.radius*size,18),new T.MeshBasicMaterial({color:0xf7dda4,side:T.DoubleSide}));
-      polygon.rotation.x=-Math.PI/2;polygon.position.set(marks.pos[0]*size,.014,marks.pos[2]*size);this.laboratory.add(polygon);
-      const v=convert(marks.velocity);
-      if(v.length()>.12){
-        const end=convert(marks.com).addScaledVector(v,.095);
-        this.laboratory.add(new T.Line(new T.BufferGeometry().setFromPoints([convert(marks.com),end]),new T.LineBasicMaterial({color:0x9adaaf})));
-      }
+    this.laboratory.visible=overlays;
+    if(!overlays)return;
+    const convert=(p:Point)=>new T.Vector3(...p).multiplyScalar(size);
+    if(this.overlayTrial!==trial){
+      this.clearLabGuide();
+      const route=new T.Line(new T.BufferGeometry().setFromPoints(trial.route.map(convert)),new T.LineBasicMaterial({color:0xd9b979}));
+      const clock=new T.Mesh(new T.BoxGeometry(.37,.08,.28),new T.MeshStandardMaterial({color:0x9a7848}));
+      const com=new T.Mesh(new T.SphereGeometry(.088,12,10),new T.MeshBasicMaterial({color:0xffd681}));
+      const hand=new T.Mesh(new T.SphereGeometry(.066,12,10),new T.MeshBasicMaterial({color:0xe8c69a}));
+      const support=new T.Mesh(new T.RingGeometry(.94,1,18),new T.MeshBasicMaterial({color:0xf7dda4,side:T.DoubleSide}));
+      support.rotation.x=-Math.PI/2;
+      const velocity=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3()]),new T.LineBasicMaterial({color:0x9adaaf}));
+      velocity.frustumCulled=false;
+      this.laboratory.add(route,clock,com,hand,support,velocity);
+      this.overlayTrial=trial;
+      this.labGuide={clock,com,hand,support,velocity};
     }
-    this.draw();
+    const marks=trial.markers(), guide=this.labGuide!;
+    guide.clock.position.copy(convert(marks.clock));
+    guide.clock.position.y-=marks.pressed?.07:.025;
+    guide.clock.material.color.setHex(marks.pressed?0xffd681:0x9a7848);
+    guide.com.position.copy(convert(marks.com));
+    guide.hand.position.copy(convert(marks.hand));
+    guide.support.scale.setScalar(marks.radius*size);
+    guide.support.position.set(marks.pos[0]*size,.014,marks.pos[2]*size);
+    const v=convert(marks.velocity);
+    guide.velocity.visible=v.length()>.12;
+    if(guide.velocity.visible){
+      const o=guide.com.position,vEnd=o.clone().addScaledVector(v,.095);
+      const positions=guide.velocity.geometry.getAttribute('position');
+      positions.setXYZ(0,o.x,o.y,o.z);positions.setXYZ(1,vEnd.x,vEnd.y,vEnd.z);positions.needsUpdate=true;
+    }
   }
   updateMarks(selected:string,legal:string[],recent:string[]){
     this.selected=selected;this.legal=legal;this.recent=recent;this.highlights();
@@ -416,6 +438,6 @@ export class SceneBoard {
   };
   dispose(){
     this.signal.abort();this.observer.disconnect();cancelAnimationFrame(this.raf);
-    this.renderer.dispose();
+    this.clearLabGuide();this.renderer.dispose();
   }
 }

@@ -33,8 +33,8 @@ export class Tournament {
     this.initial=this.chess.fen();
     this.clock={w:base,b:base};
     this.active=this.chess.turn();
-    this.result=this.positionResult();
-    if(this.result) this.phase='finished';
+    const result=this.positionResult();
+    if(result) this.finish(result.winner,result.reason,0);
   }
   remaining(side:Color,now:number) {
     return Math.max(0,this.clock[side]-(this.resumedAt!==null&&this.active===side?Math.max(0,now-this.resumedAt):0));
@@ -114,6 +114,7 @@ export class Tournament {
     this.clock[this.active]=this.remaining(this.active,now);
     this.resumedAt=null;
     this.result={winner,reason};
+    this.chess.setHeader('Result',winner==='w'?'1-0':winner==='b'?'0-1':'1/2-1/2');
     this.phase='finished';
   }
   repetition(){

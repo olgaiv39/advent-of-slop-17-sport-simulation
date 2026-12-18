@@ -16,6 +16,10 @@ export const minimumJerk = (t:number) => t*t*t*(10+t*(-15+6*t));
 export function squarePoint(square:string, size:number):Point {
   return [(square.charCodeAt(0)-97-3.5)*size,0,(4.5-Number(square[1]))*size];
 }
+export function castleRook(target:string){
+  const kingside=target[0]==='g', rank=target[1];
+  return {from:(kingside?'h':'a')+rank,to:(kingside?'f':'d')+rank};
+}
 export function fitts(d:number,w:number,a:number,b:number) {
   return Math.max(0,a)+Math.max(0,b)*Math.log2(1+Math.max(0,d)/Math.max(.0005,w));
 }
@@ -27,20 +31,38 @@ export function movement(move:MoveSpec,m:Motor) {
   const stage=(d:number,w=m.width)=>fitts(d,w,m.a,m.b)/scale;
   const lift=m.clearance+(move.action==='knight'?.016:0);
   const points:Point[]=[reachStart,[from[0],.035,from[2]],[from[0],lift,from[2]],[to[0],lift,to[2]],[to[0],.025,to[2]],clock];
-  const travel=points.slice(1).map((p,i)=>distance(p,points[i]!));
-  const capture=move.action==='capture'||move.action==='en passant'?stage(.10,.032)+.12:0;
-  const special=move.action==='castle'?stage(m.square*2)+.18:move.action==='promotion'?stage(.19)+.25:0;
+  const travel=points.slice(1,5).map((p,i)=>distance(p,points[i]!));
+  const capturing=move.action==='capture'||move.action==='en passant';
+  let capture=0, special=0, extraDistance=0, clockStart=points[4]!;
+  if(capturing){
+    const captured=squarePoint(move.action==='en passant'?move.to[0]!+move.from[1]:move.to,m.square);
+    const tray:Point=[clock[0],.025,captured[2]];
+    const horizontal=distance(captured,[tray[0],0,tray[2]]);
+    capture=stage(horizontal,.032)+.12;
+    extraDistance=horizontal+lift*2+distance(reachStart,captured)+distance(tray,points[1]!)-travel[0]!;
+  }else if(move.action==='castle'){
+    const rook=castleRook(move.to);
+    const square=squarePoint(rook.to,m.square);
+    const rookStart=squarePoint(rook.from,m.square);
+    clockStart=[square[0],.04,square[2]];
+    special=Math.max(.24,stage(distance(square,rookStart))+.18);
+    extraDistance=distance(points[4]!,rookStart)+distance(rookStart,square)+lift*2;
+  }else if(move.action==='promotion'){
+    special=stage(.19)+.25;
+    extraDistance=.19;
+  }
+  const clockDistance=distance(clockStart,clock);
   const phases = {
     reach:move.action==='clock'?0:stage(travel[0]!),
     pickup:move.action==='clock'?0:.07/scale+stage(travel[1]!, .035)*.42,
     transport:move.action==='clock'?0:stage(travel[2]!,.034),
     handling:capture+special,
     placement:move.action==='clock'?0:stage(travel[3]!)*.52+.04/scale,
-    clockReach:stage(travel[4]!,.030), press:.045/scale,
+    clockReach:stage(clockDistance,.030), press:.045/scale,
   };
   return {
-    ...phases, total:Object.values(phases).reduce((a,b)=>a+b,0),
-    distance:move.action==='clock'?travel[4]!:travel.reduce((a,b)=>a+b,0)+((capture||special) ? .14 : 0), points,
+    ...phases, total:Object.values(phases).reduce((a,b)=>a+b,0), clockDistance,
+    distance:move.action==='clock'?clockDistance:travel.reduce((a,b)=>a+b,clockDistance)+extraDistance, points, clockStart,
   };
 }
 export function actionOf(move:{piece:string;flags:string;promotion?:string;captured?:string}):Action {
