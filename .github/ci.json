@@ -1,0 +1,10 @@
+{
+  "day": 17,
+  "profile": "RESEARCH",
+  "site": "https://olgaiv39.github.io/advent-of-slop-17-sport-simulation/",
+  "requiredAssets": [
+    "engine/stockfish.js",
+    "engine/stockfish.wasm",
+    "engine/COPYING.txt"
+  ]
+}

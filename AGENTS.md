@@ -45,17 +45,8 @@ pnpm dev      # http://localhost:5173/
 pnpm build    # typecheck and build to dist/; must pass before a push
 ```
 
-## Publishing
+## Review and publication
 
-Push to `main`. A minute later the page is at `https://<login>.github.io/<repository>/`.
+Open one focused pull request from the task branch. Run the build and the checks listed in [development](docs/development.md). Keep QA captures in Actions artifacts. Use the existing task branch for fixes and validation.
 
-Once per repository, GitHub Pages has to take its site from GitHub Actions (Settings > Pages > Source), or:
-
-```sh
-gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow
-```
-
-A push made before that fails in the "Publish" workflow: run it again (`gh run rerun --failed`).
-
-To be listed on the calendar, the repository is public and belongs to the person's own account, not an
-organization. They submit the address of the page and of the repository on the day's page.
+The repository owner reviews, merges and decides whether to remove branches. GitHub Pages builds and verifies releases from main through `.github/workflows/pages.yml`.

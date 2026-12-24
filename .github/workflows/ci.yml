@@ -1,0 +1,98 @@
+name: CI
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      audit_dependencies:
+        description: Run the pnpm advisory check
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ ! inputs.publish }}
+
+jobs:
+  validation:
+    name: Build and verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-17-sport-simulation
+      - name: Run existing tests and reproducibility checks
+        run: |
+          pnpm run test
+      - name: Verify the production build
+        run: node scripts/verify-site.mjs build 'https://olgaiv39.github.io/advent-of-slop-17-sport-simulation' "$GITHUB_SHA"
+      - name: Test the Pages-compatible production build
+        if: github.event_name != 'push' || inputs.publish || github.run_attempt > 1
+        env:
+          PLAYWRIGHT_VERSION: '1.58.2'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ci-playwright" --no-save --ignore-scripts "playwright@$PLAYWRIGHT_VERSION"
+          export NODE_PATH="$RUNNER_TEMP/ci-playwright/node_modules"
+          CHROME_BIN="$(command -v google-chrome || true)"
+          if [ -z "$CHROME_BIN" ]; then
+            "$RUNNER_TEMP/ci-playwright/node_modules/.bin/playwright" install chromium
+            CHROME_BIN="$(node -p "require('playwright').chromium.executablePath()")"
+          fi
+          export CHROME_BIN
+          "$CHROME_BIN" --version
+          export FOREST_PLAYWRIGHT="$NODE_PATH/playwright" FOREST_CHROMIUM="$CHROME_BIN"
+          name="${GITHUB_REPOSITORY##*/}"
+          mkdir -p "$RUNNER_TEMP/site/$name" qa-output
+          cp -a dist/. "$RUNNER_TEMP/site/$name/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > qa-output/server.log 2>&1 &
+          trap 'kill $!' EXIT
+          url="http://127.0.0.1:4173/$name/"
+          curl --retry 5 --retry-connrefused --retry-delay 1 -fsS "$url" -o /dev/null
+          node scripts/verify-site.mjs served "$url" "$GITHUB_SHA"
+          node scripts/ci-browser.cjs "$url"
+          LIVE_URL="$url" node qa/day17.cjs
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
+        if: always() && hashFiles('qa-output/**') != ''
+        with:
+          name: browser-evidence
+          path: qa-output/
+          retention-days: 10
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  dependency-audit:
+    name: Dependency audit
+    if: github.event_name == 'workflow_dispatch' && inputs.audit_dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm audit
