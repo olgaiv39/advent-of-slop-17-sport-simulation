@@ -1,0 +1,59 @@
+x-build-args: &build-args
+  VITE_SITE_URL: ${DOCKER_SITE_URL:-https://olgaiv39.github.io/advent-of-slop-17-sport-simulation}
+  BUILD_REVISION: ${BUILD_REVISION:-0000000000000000000000000000000000000000}
+
+services:
+  web:
+    build:
+      context: .
+      target: production
+      args: *build-args
+    ports:
+      - "127.0.0.1:${PORT:-8117}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 10s
+
+  dev:
+    profiles: [dev]
+    init: true
+    stop_grace_period: 3s
+    build:
+      context: .
+      target: development
+    ports:
+      - "127.0.0.1:${DEV_PORT:-5173}:5173"
+    environment:
+      VITE_SITE_URL: ${DOCKER_SITE_URL:-https://olgaiv39.github.io/advent-of-slop-17-sport-simulation}
+      CHOKIDAR_USEPOLLING: ${VITE_POLLING:-false}
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /workspace
+          ignore:
+            - package.json
+            - pnpm-lock.yaml
+            - pnpm-workspace.yaml
+            - .nvmrc
+            - Dockerfile
+            - compose.yaml
+            - .dockerignore
+        - action: rebuild
+          path: package.json
+        - action: rebuild
+          path: pnpm-lock.yaml
+        - action: rebuild
+          path: pnpm-workspace.yaml
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+      args: *build-args
+    network_mode: none
+

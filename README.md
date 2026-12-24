@@ -27,3 +27,7 @@ pnpm build
 ## How it was made
 
 Codex implemented the project with an OpenAI GPT-6 family coding model. The exact model variant and token-usage measurement were unavailable.
+
+## Docker
+
+Run `docker compose up --build` to serve the production build locally. See the [Docker guide](docs/docker.md) for the port, development and validation commands.
