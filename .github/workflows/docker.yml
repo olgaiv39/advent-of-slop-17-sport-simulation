@@ -1,0 +1,114 @@
+name: Docker
+on:
+  push:
+    branches: [main, 'chore/**']
+    paths: &inputs
+      - Dockerfile
+      - compose.yaml
+      - .dockerignore
+      - docker/**
+      - .github/workflows/docker.yml
+      - scripts/**
+      - package.json
+      - pnpm-*.yaml
+      - .nvmrc
+      - .github/ci.json
+      - 'vite.config.*'
+      - 'tsconfig*.json'
+      - index.html
+      - src/**
+      - public/**
+      - tests/**
+      - qa/**
+      - tools/**
+      - pipeline/**
+      - 'docs/**'
+  pull_request:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+    inputs:
+      arm64:
+        description: Use a native Linux arm64 runner
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build and verify containers
+    runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_REVISION: ${{ github.sha }}
+      COMPOSE_PROJECT_NAME: advent-docker-${{ github.run_id }}-${{ github.run_attempt }}
+      DOCKER_BUILDKIT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Validate Compose and base image architecture
+        run: |
+          mkdir -p qa-output
+          docker compose version
+          docker compose --profile '*' config --quiet
+          bash docker/base-images.sh | tee qa-output/base-images.txt
+      - name: Build and measure production image
+        run: |
+          start=$SECONDS
+          docker compose build web
+          echo "cold_build_seconds=$((SECONDS-start))" | tee qa-output/docker-metrics.txt
+          start=$SECONDS
+          docker compose build web
+          echo "cached_build_seconds=$((SECONDS-start))" | tee -a qa-output/docker-metrics.txt
+      - name: Verify the running production server
+        run: bash docker/verify-runtime.sh
+      - name: Run existing tests in the test image
+        run: docker compose run --build --rm test
+
+      - name: Start the development image
+        run: |
+          docker compose --profile dev up --build --detach dev
+          curl --retry 12 --retry-all-errors --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:5173/ -o "$RUNNER_TEMP/dev.html"
+          grep -q '<advent-badge' "$RUNNER_TEMP/dev.html"
+          docker compose exec -T dev sh -c 'test "$(id -u)" -ne 0'
+          bash docker/verify-dev-sync.sh
+
+      - name: Smoke-test the container in Chromium
+        if: runner.arch == 'X64'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/docker-playwright" --no-save --ignore-scripts playwright@1.58.2
+          export NODE_PATH="$RUNNER_TEMP/docker-playwright/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          "$CHROME_BIN" --version
+          url=http://127.0.0.1:8117/
+          node scripts/ci-browser.cjs "$url"
+
+      - name: Capture service logs
+        if: always()
+        run: |
+          mkdir -p qa-output
+          docker compose --profile '*' logs --no-color | tee qa-output/docker-services.log
+      - name: Stop and verify cleanup
+        if: always()
+        run: |
+          docker compose --profile '*' down --volumes --remove-orphans
+          test -z "$(docker compose --profile '*' ps -aq)"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
+        if: always()
+        with:
+          name: docker-evidence
+          path: qa-output/
+          retention-days: 10
