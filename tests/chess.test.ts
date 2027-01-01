@@ -73,12 +73,13 @@ test('lab presets and all challenge FENs represent playable positions',()=>{
   }
 });
 
-test('monotonic accounting recovers a sleep gap and ignores backward wall time',()=>{
+test('monotonic time charges the whole interval and never regresses',()=>{
   const clock=new MonotonicClock();
-  assert.equal(clock.sample(200,10000),200);
-  assert.equal(clock.sample(250,10050),250);
-  assert.equal(clock.sample(300,40050),30250);
-  assert.equal(clock.sample(350,39000),30300);
+  assert.equal(clock.sample(200),200);
+  assert.equal(clock.sample(250),250);
+  assert.equal(clock.sample(30250),30250);
+  assert.equal(clock.sample(100),30250);
+  assert.equal(clock.sample(30300),30300);
 });
 
 test('short tactical studies allow every legal mating line and have the advertised depth',()=>{
