@@ -14,7 +14,7 @@ const controls=['1+0','1+1','2+1','3+0','3+2','5+0','5+3','10+0','10+5','15+10',
 const savedKey='grandmasters-table-save-v1';
 const bestKey='grandmasters-table-best-v1';
 const timeline=new MonotonicClock();
-const now=()=>timeline.sample(performance.now(),Date.now());
+const now=()=>timeline.sample(performance.now());
 type Opponent='local'|'cpu'|'demo';
 const defaults={opponent:'local' as Opponent,color:'w' as 'w'|'b'|'random',control:'3+2',base:180,increment:2,
   skill:13,manual:false,physical:false,hand:'right' as Hand,side:'right' as Hand,theme:'walnut' as Theme,quality:'balanced' as Quality,demoSpeed:2};
@@ -196,8 +196,9 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
   function stash(){
     if(challengeMode||demo)return;
     try{
+      const time=matchTime();
       localStorage.setItem(savedKey,JSON.stringify({preferences:settings,initial:game.initial,pgn:game.chess.pgn(),turns:game.turns,
-        white:game.remaining('w',matchTime()),black:game.remaining('b',matchTime()),result:game.result,awaiting:game.phase==='clock'}));
+        white:game.remaining('w',time),black:game.remaining('b',time),result:game.result,awaiting:game.phase==='clock'}));
     }catch{}
   }
   function stats(){
@@ -274,7 +275,11 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     }
     const m=game.move({from,to,promotion:p},matchTime());
     selected='';
-    if(!m){setStatus('Illegal placement. Try a highlighted square.');refresh();return;}
+    if(!m){
+      if(game.result){cancelEngine();refresh();stash();}
+      else{setStatus('Illegal placement. Try a highlighted square.');refresh();}
+      return;
+    }
     setStatus(colorName(game.chess.turn())+' to move.');
     if(!byEngine||game.manual)sound(m.captured?'capture':'piece');
     refresh();
@@ -308,7 +313,13 @@ export function mountPlay(root:HTMLElement,challengeMode:boolean){
     commit(from,to);
   }
   function press(){
-    if(game.press(matchTime())){sound('clock');setStatus(colorName(game.chess.turn())+' to move.');refresh();stash();next();}
+    if(game.result)return;
+    const pressed=game.press(matchTime());
+    if(!pressed&&!game.result)return;
+    if(pressed){sound('clock');setStatus(colorName(game.chess.turn())+' to move.');}
+    else cancelEngine();
+    refresh();stash();
+    if(pressed)next();
   }
   function cancelEngine(){
     job++;clearTimeout(thinkingTimer);searching=false;engine.cancel();

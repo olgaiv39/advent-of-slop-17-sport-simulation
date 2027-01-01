@@ -10,18 +10,13 @@ export interface Turn {
   white:number; black:number;
 }
 export interface Result {winner:Color|null; reason:string}
-// Some browsers pause the high-resolution clock during device sleep.
+// A wall-clock correction and an unreported sleep are indistinguishable here.
+// Charge only time observed by the monotonic source.
 export class MonotonicClock {
-  private priorSteady:number|null=null;
-  private priorWall:number|null=null;
-  private offset=0;
-  sample(steady:number,wall:number){
-    if(this.priorSteady!==null&&this.priorWall!==null){
-      const difference=(wall-this.priorWall)-(steady-this.priorSteady);
-      if(difference>2000)this.offset+=difference;
-    }
-    this.priorSteady=steady;this.priorWall=wall;
-    return steady+this.offset;
+  private latest=0;
+  sample(steady:number){
+    this.latest=Math.max(this.latest,steady);
+    return this.latest;
   }
 }
 export class Tournament {
@@ -97,15 +92,19 @@ export class Tournament {
     return m;
   }
   press(now:number) {
-    if(this.phase!=='clock'||this.result||this.tick(now)) return false;
+    if(this.phase!=='clock'||this.result) return false;
+    this.start(now);
+    if(this.tick(now)) return false;
     const turn=this.turns.at(-1)!;
-    this.clock[this.active]=this.remaining(this.active,now)+this.increment;
+    const remaining=this.remaining(this.active,now);
+    // Compare charged time, even when placement occurred before a pause or reload.
+    turn.clockMs=Math.max(0,(this.active==='w'?turn.white:turn.black)-remaining);
+    this.clock[this.active]=remaining+this.increment;
     this.active=this.chess.turn();
     this.resumedAt=now;
     this.startedAt=now;
     this.phase='decision';
     turn.pressedAt=now;
-    turn.clockMs=Math.max(0,now-turn.placedAt);
     turn.white=this.clock.w;
     turn.black=this.clock.b;
     return true;
