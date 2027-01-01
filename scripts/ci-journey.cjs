@@ -28,6 +28,7 @@ module.exports=async({page,touch,assert,base})=>{
   await control(175,3600000);
   // A move and its increment settle the exact elapsed time through the production controller.
   await move('e2e4');
+  await checkpoint();
   const moved=await read();
   assert.equal(moved.result,null);
   assert.deepEqual([moved.white,moved.black],[181925,180000]);
